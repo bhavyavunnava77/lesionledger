@@ -17,6 +17,7 @@ import { LookBack } from "./lookback";
 import { CHANGE, rgb } from "./status";
 import { Mark } from "./mark";
 import { SourceTag } from "./source-tag";
+import type { Evidence } from "@/lib/server/evidence";
 import { ai as aiSource, expert } from "@/lib/domain/sources";
 import type { Lesion3D } from "./brain3d";
 
@@ -31,7 +32,7 @@ function firstPair(c: Case): Pair {
   return { prior: c.scans[0].tp, current: c.scans[1].tp };
 }
 
-export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"]; ai: { provider: string } }) {
+export function Workstation({ c, cases, ai, evidence }: { c: Case; cases: CaseIndex["ucsd"]; ai: { provider: string }; evidence: Evidence | null }) {
   const router = useRouter();
   const [pair, setPair] = useState<Pair>(() => firstPair(c));
   const priorTp = pair.prior, currentTp = pair.current;
@@ -203,7 +204,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
 
       {lookRow && lookLb ? (
         <LookBack key={`${k}-${lookRow.id}`} c={c} row={lookRow} ctx={ctx} currentTp={currentTp} value={lookLb} onChange={(lb) => setLookback(lookRow.id, lb)}
-          sentence={lookSentence} inDraft={Boolean(lookSentence && text.includes(lookSentence))} onUse={add} onClose={() => { setLooking(null); }} />
+          sentence={lookSentence} inDraft={Boolean(lookSentence && text.includes(lookSentence))} onUse={add} onClose={() => { setLooking(null); }} evidence={evidence} />
       ) : (
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_390px] lg:grid-rows-[auto_minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="glass col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-1.5">

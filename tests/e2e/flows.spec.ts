@@ -49,6 +49,8 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   await page.getByRole("button", { name: /Look back/ }).click();
   await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
   await expect(page.getByText("Outlines hidden").first()).toBeVisible();
+  await expect(page.getByText(/[\d,]+ of [\d,]+ lesions that looked new against the previous scan alone/)).toBeVisible();
+  await expect(page.getByText(/a pattern in the annotations, not a count of missed lesions/)).toBeVisible();
   // The only annotation on screen is on the current scan, and it says whose it is.
   await expect(page.getByText("Expert annotation · UCSD", { exact: true })).toHaveCount(1);
   // Nothing can be revealed, and no earlier scan chosen, before the reader commits.

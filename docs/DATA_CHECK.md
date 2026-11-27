@@ -66,3 +66,25 @@ How to read it:
 - It is an annotation pattern. It does not show that a radiologist missed a lesion; a lesion can respond to treatment, stop being annotated and recur.
 - Five hand-picked patients are not a sample of the collection (BMETS0232 was kept partly because this pattern was noticed in it). The figure names the subset and must not be quoted as a rate for the dataset. The cohort figure needs the annotation files for all 300 patients (about 100 MB, masks only), not yet downloaded.
 - The link rule has not been validated against a reader; a cohort figure should be reported with its sensitivity to the link distance.
+
+### Whole collection (26 Nov 2026): all 300 patients, expert annotation files only
+Downloaded with the team lead's OK: the annotation file of every timepoint (1,065 files, 124 MB, `data/raw/seg/`, no images). `scripts/cohort_pattern.py` → `docs/cohort_pattern.json` (24 minutes on this Mac). 251 of 300 patients have three or more timepoints (214 have four, 37 three, 49 two). No patient was skipped.
+
+**Pattern A (why look further back).** A lesion annotated on the current scan (third or later), no linked annotation on the scan just before, a linked annotation on an older scan:
+
+| Link distance | Lesion comparisons | Patients (of those with an eligible comparison) |
+|---|---|---|
+| 2 mm | 160 of 1,244 (12.9%) | 37 of 128 |
+| **3 mm (the app's rule)** | **153 of 1,211 (12.6%)** | **36 of 124** |
+| 5 mm | 144 of 1,147 (12.6%) | 34 of 118 |
+
+36 patients is 14% of the 251 with three or more timepoints. 114 of the 153 are under 5 mm (diameter of a sphere of the same volume).
+
+**Pattern B (better overall, yet something new).** Consecutive scans where total annotated lesion volume falls and a lesion appears with no linked annotation on any earlier scan: 110 of 430 pairs (25.6%), in 88 of 249 patients, at 3 mm (116 and 103 of 430 at 2 and 5 mm).
+
+How to read these:
+- They are patterns in annotations, not counts of lesions a radiologist missed. A lesion can respond to treatment, stop being annotated and recur; most of pattern A is small lesions, where annotation is least stable.
+- Pattern A clusters: 153 comparisons come from 36 patients, some with several lesions on one scan. Quote the patient figure beside the lesion figure.
+- Pattern B's falling volume includes pairs with surgery in between.
+- Sizes here are sphere-equivalent diameters from volume, not the app's longest axial diameter.
+- The link rule has not been checked against a reader; the result moves little between 2 and 5 mm.

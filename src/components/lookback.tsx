@@ -9,6 +9,7 @@ import { earlierScans, earliestMark, markDistanceMm, outlineFact, type Lookback,
 import { ScanView, type Lut, type ScanHandle } from "./scan-view";
 import { CHANGE, rgb } from "./status";
 import { SourceTag } from "./source-tag";
+import type { Evidence } from "@/lib/server/evidence";
 import { expert, reader, sourceDetail, sourceLabel } from "@/lib/domain/sources";
 
 // Look back: the focus is marked on the current scan; the earlier scans open at the
@@ -30,6 +31,7 @@ type Props = {
   inDraft: boolean;
   onUse: () => void;
   onClose: () => void;
+  evidence?: Evidence | null;
 };
 
 const VERDICTS: { id: Verdict; title: string; hint: string }[] = [
@@ -38,7 +40,7 @@ const VERDICTS: { id: Verdict; title: string; hint: string }[] = [
   { id: "limited", title: "Comparison limited", hint: "The earlier scans cannot settle it." },
 ];
 
-export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, inDraft, onUse, onClose }: Props) {
+export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, inDraft, onUse, onClose, evidence }: Props) {
   const earlier = useMemo(() => earlierScans(c, currentTp), [c, currentTp]);
   const e = row.current!;
   const home: Vec3 = useMemo(() => [e.centroid_vox[0], e.centroid_vox[1], e.axial_slice], [e]);
@@ -210,6 +212,12 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
             </ul>
           ) : null}
         </div>
+
+        {evidence ? (
+          <p className="mt-auto border-t border-edge pt-3 text-[12px] leading-snug text-ink-3">
+            Why look further back: across this collection, <span className="tnum font-semibold text-ink-2">{evidence.hits.toLocaleString("en-US")} of {evidence.eligible.toLocaleString("en-US")}</span> lesions that looked new against the previous scan alone had an expert annotation on an older scan (<span className="tnum">{evidence.patientsHit} of {evidence.patientsWithThree}</span> patients with three or more scans). This is a pattern in the annotations, not a count of missed lesions.
+          </p>
+        ) : null}
       </aside>
     </div>
   );
