@@ -26,10 +26,10 @@ export function Timeline({ c, prior, current, onPick }: { c: Case; prior: string
               onClick={pick}
               aria-pressed={isCur}
               title={`Scan ${scanNo(s.tp)}: ${s.scanner}${s.radiation_before ? "; radiation given before this scan" : ""}`}
-              className={`flex flex-col items-start rounded-xl px-2.5 py-1 text-left ring-1 transition-colors ${isCur ? "bg-ice/15 ring-ice" : isPrior ? "bg-glass-2 ring-edge-strong" : "ring-transparent hover:bg-glass"}`}
+              className={`flex flex-col items-start rounded-xl px-2.5 py-1 text-left ring-1 transition-colors ${isCur ? "bg-ice text-[#06101f] ring-ice" : isPrior ? "bg-ice/10 ring-ice/60" : "ring-transparent hover:bg-glass"}`}
             >
               <span className="tnum text-[12.5px] font-semibold leading-tight">{isCur ? "Current" : isPrior ? "Prior" : `Scan ${scanNo(s.tp)}`}</span>
-              <span className="tnum text-[11.5px] leading-tight text-ink-3">
+              <span className={`tnum text-[11.5px] leading-tight ${isCur ? "text-[#06101f]/70" : "text-ink-3"}`}>
                 {s.months_from_first ? `${s.months_from_first} mo` : "first"} {s.field_strength_t ? `${s.field_strength_t} T` : ""}
               </span>
             </button>
@@ -75,9 +75,17 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSe
   ].filter((g) => g.rows.length);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-baseline justify-between px-4 pb-2 pt-3.5">
-        <h2 className="text-[15px]">Lesion ledger</h2>
-        <p className="tnum text-[12px] text-ink-3">{fmtMl(ctx.totalPrior)} to {fmtMl(ctx.totalCurrent)} in all</p>
+      <div className="px-4 pb-2 pt-3.5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[15px]">Lesion ledger</h2>
+          <p className="tnum text-[12px] text-ink-3">{fmtMl(ctx.totalPrior)} to {fmtMl(ctx.totalCurrent)} in all</p>
+        </div>
+        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1" aria-label="Lesions by change">
+          {(Object.keys(CHANGE) as Row["change"][]).map((ch) => {
+            const n = rows.filter((r) => r.change === ch).length;
+            return n ? <li key={ch} className="inline-flex items-center gap-1 text-[12.5px] text-ink-2"><Glyph change={ch} size={11} /><span className="tnum font-semibold text-ink">{n}</span>{CHANGE[ch].word.toLowerCase()}</li> : null;
+          })}
+        </ul>
       </div>
       <div className="scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {groups.map((g) => (
@@ -175,23 +183,26 @@ export function Draft({ text, illustrative, editing, checks, openCount, canAdd, 
             ) : <span className="text-ink-3">No draft yet. Choose Edit to write one.</span>}
           </p>
         )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-edge px-4 pb-3.5 pt-2.5">
         {checks.length ? (
-          <ul className="mt-3 space-y-1 border-t border-edge pt-2.5">
-            {checks.map((k) => (
-              <li key={k.row.id}>
-                <button onClick={() => onJump(k.row.id)} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] hover:bg-glass">
-                  <Glyph change={k.row.change} size={13} />
-                  <span className="tnum font-semibold">{k.row.label}</span>
-                  <span className={`${COVER[k.coverage].cls} ${k.coverage === "unaddressed" || k.coverage === "contradicts" ? "attention" : ""}`}>{COVER[k.coverage].word}</span>
-                </button>
-              </li>
-            ))}
+          <ul className="flex basis-full flex-wrap gap-1.5">
+            {checks.map((k) => {
+              const hot = k.coverage === "unaddressed" || k.coverage === "contradicts";
+              return (
+                <li key={k.row.id}>
+                  <button onClick={() => onJump(k.row.id)} className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[12.5px] ring-1 hover:bg-glass ${hot ? "bg-new/10 ring-new/40" : "ring-edge"}`}>
+                    <Glyph change={k.row.change} size={12} />
+                    <span className="tnum font-semibold">{k.row.label}</span>
+                    <span className={COVER[k.coverage].cls}>{COVER[k.coverage].word}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : (
-          <p className="mt-3 border-t border-edge pt-2.5 text-[13px] text-ink-3">No lesion is new or larger between these two scans.</p>
+          <p className="basis-full text-[13px] text-ink-3">No lesion is new or larger between these two scans.</p>
         )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5 pt-2.5">
         <button className="btn btn-primary" onClick={onReview} disabled={!openCount}>{openCount ? `Review unaddressed changes (${openCount})` : "Every change is in the draft"}</button>
         <button className="btn" onClick={onAdd} disabled={!canAdd}><CornerDownRight size={14} aria-hidden />Add reviewed findings</button>
         <p className="basis-full text-[11.5px] leading-snug text-ink-3">{aiNote}</p>

@@ -58,7 +58,7 @@ export default async function Home() {
             <h2 className="mt-6 text-[13px] font-medium text-ink-3">Resected lesions with their tissue slides</h2>
             <ul className="mt-2 flex flex-wrap gap-2">
               {index.yale.map((x) => (
-                <li key={x.id}><Link href={`/tissue/${x.id}`} className="btn h-auto flex-col items-start gap-0 py-1.5 text-left"><span className="text-[13px]">{x.histology}</span><span className="text-[11.5px] font-normal text-ink-3">{x.location}</span></Link></li>
+                <li key={x.id}><Link href={`/tissue/${x.id}`} className="btn h-auto flex-col items-start gap-0 py-1.5 text-left"><span className="text-[13px] first-letter:uppercase">{x.location}</span><span className="text-[11.5px] font-normal text-ink-3">{x.histology}, {x.size_cm_sheet} cm</span></Link></li>
               ))}
             </ul>
           </>

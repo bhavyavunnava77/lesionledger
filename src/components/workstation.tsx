@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import type { Niivue } from "@niivue/niivue";
 import { Microscope, ZoomIn } from "lucide-react";
 import type { Case, CaseIndex } from "@/lib/domain/types";
-import { compare, context, scanNo } from "@/lib/domain/ledger";
+import { compare, context, fmtMm, scanNo } from "@/lib/domain/ledger";
 import { check, open, revise, type Decision } from "@/lib/domain/draft";
 import { draftFor } from "@/lib/domain/drafts";
 import { ScanView, type Lut, type Overlay, type ScanHandle } from "./scan-view";
@@ -62,6 +62,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
     return out;
   }, [c, rows, selected]);
 
+  const selRow = rows.find((r) => r.id === selected) ?? null;
   const priorRef = useRef<ScanHandle>(null), currentRef = useRef<ScanHandle>(null);
   const nvs = useRef<{ prior?: Niivue; current?: Niivue }>({});
   const link = () => {
@@ -104,7 +105,6 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
     const e = r.current ?? r.prior!;
     return { id: r.id, mesh: `t${r.id}_${r.current ? currentTp : priorTp}`, color: CHANGE[r.change].hex, ghost: !r.current, centre: e.centroid_mm, radius: e.diameter_mm / 2 };
   }), [rows, priorTp, currentTp]);
-  const selRow = rows.find((r) => r.id === selected) ?? null;
   const slab = selRow ? (selRow.current ?? selRow.prior!).centroid_mm[2] : null;
 
   const base = `/data/ucsd/${c.id}`;
@@ -116,6 +116,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
           ref={role === "prior" ? priorRef : currentRef}
           image={`${base}/${tp}_${seq}.nii.gz`}
           labels={`${base}/${tp}_lesions.nii.gz`}
+          edges={`${base}/${tp}_edges.nii.gz`}
           window={seq === "t1c" ? meta.window_t1c : meta.window_t2f}
           lut={lut}
           overlay={overlay}
@@ -126,6 +127,13 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
           <p className="rounded-md bg-black/55 px-1.5 py-0.5 backdrop-blur"><span className="font-semibold text-ink">{role === "prior" ? "Prior" : "Current"}</span> <span className="tnum text-ink-2">scan {scanNo(tp)}</span></p>
           <p className="tnum rounded-md bg-black/55 px-1.5 py-0.5 text-ink-2 backdrop-blur">{meta.field_strength_t ? `${meta.field_strength_t} T` : ""} {meta.months_from_first ? `month ${meta.months_from_first}` : "first scan"}</p>
         </div>
+        {selRow ? (
+          <p className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[12px] backdrop-blur">
+            <span className="inline-block size-2 rounded-full" style={{ background: CHANGE[selRow.change].hex }} />
+            <span className="tnum font-semibold">{selRow.label}</span>
+            <span className="tnum text-ink-2">{(role === "prior" ? selRow.prior : selRow.current) ? fmtMm((role === "prior" ? selRow.prior : selRow.current)!.diameter_mm) : "not on this scan"}</span>
+          </p>
+        ) : null}
         {role === "current" && slice ? <p className="tnum pointer-events-none absolute bottom-2.5 right-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] text-ink-2 backdrop-blur">Image {slice.i} of {slice.n}</p> : null}
       </div>
     );
@@ -136,7 +144,9 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
     : "Added sentences come from a fixed template using ledger values only.";
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2.5 p-2.5 lg:h-dvh">
+    <div className="relative isolate mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2.5 overflow-clip p-2.5 lg:h-dvh">
+      {/* The room's light: warm while a change is missing from the draft, cool once none is. */}
+      <div aria-hidden className="roomlight" style={{ background: openItems.length ? "rgb(255 107 87 / 0.5)" : "rgb(55 198 192 / 0.42)" }} />
       <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
         <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
@@ -170,7 +180,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
             <ZoomIn size={14} aria-hidden />{zoom ? "Zoom to lesion: on" : "Zoom to lesion: off"}
           </button>
           <span className="rounded-lg px-2 py-1 text-[12px] text-ink-3 ring-1 ring-edge" title="A published segmentation model will draw its own outline here once it has run on a GPU. Nothing is shown until then.">AI outline: not run yet</span>
-          <ul className="ml-auto hidden flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2 xl:flex" aria-label="Key">
+          <ul className="ml-auto hidden flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2 min-[1700px]:flex" aria-label="Key">
             {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((ch) => <li key={ch} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: CHANGE[ch].hex }} />{CHANGE[ch].word}</li>)}
           </ul>
         </div>
@@ -183,7 +193,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
         </aside>
 
         <section className="glass relative col-span-2 min-h-[280px] overflow-hidden lg:col-span-1" aria-label="3D view">
-          <Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={selected} onSelect={select} slab={slab} distance={400} spin />
+          <Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={selected} onSelect={select} slab={slab} distance={385} spin />
           <p className="pointer-events-none absolute left-3.5 top-3 text-[12.5px] text-ink-2"><span className="font-semibold text-ink">3D</span> current scan, lesions at true size; rings are markers</p>
           <p className="pointer-events-none absolute bottom-3 left-3.5 text-[11.5px] text-ink-3">Drag to turn. Click a lesion to open it.</p>
         </section>

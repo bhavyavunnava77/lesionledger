@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Billboard, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { MeshRef, Vec3 } from "@/lib/domain/types";
@@ -22,6 +22,7 @@ type Props = {
   slab?: number | null; // z (mm) of the slice on screen
   spin?: boolean;
   distance?: number; // camera distance in mm; larger for wide, short panes
+  follow?: boolean; // turn to face the selected lesion (default) or keep spinning
 };
 
 const glass = () =>
@@ -62,11 +63,36 @@ function Ring({ radius, color, active }: { radius: number; color: string; active
   );
 }
 
-function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin }: Omit<Props, "meshUrl"> & { buf: ArrayBuffer }) {
+/** Turns the camera, at its current distance, until the chosen lesion faces the viewer. */
+function FaceLesion({ target, controls }: { target: THREE.Vector3 | null; controls: React.RefObject<{ update: () => void } | null> }) {
+  const { camera } = useThree();
+  const goal = useRef<THREE.Vector3 | null>(null);
+  useEffect(() => {
+    // Lesions near the centre look the same from every side; leave the view alone.
+    goal.current = target && target.length() > 12 ? target.clone().normalize().lerp(new THREE.Vector3(0, 0.25, 0), 0.25).normalize() : null;
+  }, [target]);
+  useFrame((_, dt) => {
+    if (!goal.current) return;
+    const dist = camera.position.length();
+    const dir = camera.position.clone().normalize();
+    if (dir.angleTo(goal.current) < 0.01) { goal.current = null; return; }
+    dir.lerp(goal.current, Math.min(1, dt * 3.2)).normalize();
+    camera.position.copy(dir.multiplyScalar(dist));
+    camera.lookAt(0, 0, 0);
+    controls.current?.update();
+  });
+  return null;
+}
+
+function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, follow = true }: Omit<Props, "meshUrl"> & { buf: ArrayBuffer }) {
   const brain = useMemo(() => (meshes.brain ? geometry(buf, meshes.brain) : null), [buf, meshes]);
   const shell = useMemo(() => glass(), []);
   const geos = useMemo(() => Object.fromEntries(lesions.filter((l) => meshes[l.mesh]).map((l) => [l.mesh, geometry(buf, meshes[l.mesh])])), [buf, meshes, lesions]);
   const [moved, setMoved] = useState(false);
+  const controls = useRef<{ update: () => void } | null>(null);
+  const sel = lesions.find((l) => l.id === selected);
+  // Scanner space (x, y, z) sits on screen as (x, z, -y) after the turn below.
+  const facing = useMemo(() => (sel ? new THREE.Vector3(sel.centre[0] - centre[0], sel.centre[2] - centre[2], -(sel.centre[1] - centre[1])) : null), [sel, centre]);
   const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return (
     <>
@@ -112,7 +138,8 @@ function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin }:
           })}
         </group>
       </group>
-      <OrbitControls enablePan={false} enableDamping dampingFactor={0.08} minDistance={170} maxDistance={700} autoRotate={Boolean(spin) && !moved && !still} autoRotateSpeed={0.7} onStart={() => setMoved(true)} />
+      <FaceLesion target={follow ? facing : null} controls={controls} />
+      <OrbitControls ref={controls as never} enablePan={false} enableDamping dampingFactor={0.08} minDistance={170} maxDistance={700} autoRotate={Boolean(spin) && !moved && !still && (selected == null || !follow)} autoRotateSpeed={0.7} onStart={() => setMoved(true)} />
     </>
   );
 }

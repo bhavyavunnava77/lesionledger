@@ -129,6 +129,14 @@ def save_crop(data, affine, lo, hi, path, dtype):
     return aff
 
 
+def contour(ids, zooms, width_mm=0.8):
+    """A ring just outside each lesion on every axial slice, so the outline never covers it."""
+    n = int(max(1, round(width_mm / float(min(zooms[:2])))))
+    grown = ndimage.grey_dilation(ids, footprint=np.ones((2 * n + 1, 2 * n + 1, 1), bool))
+    grown[ids > 0] = 0
+    return grown.astype(np.uint8)
+
+
 def window(data):
     v = data[data > 0]
     lo, hi = np.percentile(v, [1, 99.7])
@@ -256,6 +264,7 @@ def build_ucsd(root, out_root):
                 if ttp == tp:
                     ids[lab == comp] = tid
             save_crop(ids, affine, lo, hi, out / f"{tp}_lesions.nii.gz", np.uint8)
+            save_crop(contour(ids, zooms), affine, lo, hi, out / f"{tp}_edges.nii.gz", np.uint8)
             save_crop(segd[tp], affine, lo, hi, out / f"{tp}_seg.nii.gz", np.uint8)
             save_crop(t1d[tp], affine, lo, hi, out / f"{tp}_t1c.nii.gz", np.int16)
             fl = np.asarray(ras(raw / f"{pid}_{tp}-t2f.nii.gz").dataobj)
@@ -350,6 +359,7 @@ def build_yale(root, out_root):
         lo, hi = crop_box([d > 0])
         save_crop(d, affine, lo, hi, out / "t1c.nii.gz", np.int16)
         save_crop(core.astype(np.uint8), affine, lo, hi, out / "lesions.nii.gz", np.uint8)
+        save_crop(contour(core.astype(np.uint8), zooms), affine, lo, hi, out / "edges.nii.gz", np.uint8)
         meshes = MeshFile()
         bv, bf = brain_mesh(d, affine)
         meshes.add("brain", bv, bf)

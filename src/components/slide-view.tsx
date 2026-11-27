@@ -43,7 +43,7 @@ export function SlideView({ dzi, mpp, power }: { dzi: string; mpp: number; power
     return () => { dead = true; viewer?.destroy(); };
   }, [dzi, mpp, power]);
   return (
-    <div className="relative h-full w-full bg-[#f4f2f6]">
+    <div className="relative h-full w-full bg-[#f6f6f6]">
       <div ref={el} className="h-full w-full" aria-label="Pathology slide viewer" />
       {failed ? <p className="absolute inset-0 grid place-items-center text-[13px] text-neutral-600">The slide tiles could not be loaded. Check that webdata/ has been built.</p> : null}
       {info ? (

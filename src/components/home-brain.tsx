@@ -16,5 +16,5 @@ export function HomeBrain({ c, prior, current }: { c: Case; prior: string; curre
     return { id: r.id, mesh: `t${r.id}_${r.current ? current : prior}`, color: CHANGE[r.change].hex, ghost: !r.current, centre: e.centroid_mm, radius: e.diameter_mm / 2 };
   });
   const attention = rows.find((r) => r.needsAccount)?.id ?? null;
-  return <Brain3D meshUrl={`/data/ucsd/${c.id}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions} selected={attention} spin />;
+  return <Brain3D meshUrl={`/data/ucsd/${c.id}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions} selected={attention} follow={false} spin />;
 }

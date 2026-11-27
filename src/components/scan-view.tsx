@@ -14,7 +14,8 @@ export type ScanHandle = { focus: (vox: Vec3, zoom?: number) => void; reset: () 
 
 type Props = {
   image: string;
-  labels: string;
+  labels: string; // lesion map, for the filled view
+  edges: string; // a ring just outside each lesion, for the outline view
   window: [number, number];
   lut: Lut | null;
   overlay: Overlay;
@@ -24,7 +25,7 @@ type Props = {
   className?: string;
 };
 
-export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, window: win, lut, overlay, view = "axial", onReady, onSlice, className }, ref) {
+export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", onReady, onSlice, className }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const nvRef = useRef<Niivue | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -34,11 +35,11 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
 
   const paint = () => {
     const nv = nvRef.current;
-    if (!nv || nv.volumes.length < 2) return;
+    if (!nv || nv.volumes.length < 3) return;
     const { lut, overlay } = latest.current;
-    if (lut) nv.volumes[1].setColormapLabel(lut);
-    nv.setAtlasOutline(overlay === "outline" ? 1 : 0);
-    nv.setOpacity(1, overlay === "off" ? 0 : overlay === "outline" ? 0.22 : 0.6);
+    if (lut) { nv.volumes[1].setColormapLabel(lut); nv.volumes[2].setColormapLabel(lut); }
+    nv.setOpacity(1, overlay === "fill" ? 0.55 : 0);
+    nv.setOpacity(2, overlay === "outline" ? 1 : 0);
     nv.updateGLVolume();
   };
 
@@ -68,7 +69,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
     let dead = false;
     const load = async () => {
       const nv = nvRef.current;
-      const key = `${image}|${labels}`;
+      const key = `${image}|${labels}|${edges}`;
       if (!nv || loaded.current === key) return;
       loaded.current = key;
       setState("loading");
@@ -76,7 +77,8 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         const keep = nv.volumes.length ? [...nv.scene.crosshairPos] : null;
         await nv.loadVolumes([
           { url: image, colormap: "gray", cal_min: win[0], cal_max: win[1], trustCalMinMax: true },
-          { url: labels, opacity: 0.6 },
+          { url: labels, opacity: 0 },
+          { url: edges, opacity: 1 },
         ]);
         if (dead || loaded.current !== key) return;
         nv.volumes[0].cal_min = win[0];
@@ -129,7 +131,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
     };
     // The viewer is rebuilt when the files change; lut and overlay repaint in place below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [image, labels, view]);
+  }, [image, labels, edges, view]);
 
   useEffect(paint, [lut, overlay]);
 

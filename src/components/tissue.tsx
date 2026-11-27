@@ -47,7 +47,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
 
       <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_330px] lg:grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="well relative min-h-[260px]">
-          <ScanView ref={scan} image={`${base}/t1c.nii.gz`} labels={`${base}/lesions.nii.gz`} window={c.window_t1c} lut={lut} overlay="outline" onReady={() => scan.current?.focus([c.lesion.centroid_vox[0], c.lesion.centroid_vox[1], c.lesion.axial_slice], 1)} />
+          <ScanView ref={scan} image={`${base}/t1c.nii.gz`} labels={`${base}/lesions.nii.gz`} edges={`${base}/edges.nii.gz`} window={c.window_t1c} lut={lut} overlay="outline" onReady={() => scan.current?.focus([c.lesion.centroid_vox[0], c.lesion.centroid_vox[1], c.lesion.axial_slice], 1)} />
           <p className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] backdrop-blur"><span className="font-semibold">MRI before surgery</span> <span className="text-ink-2">T1 with contrast{c.field_strength_t ? `, ${c.field_strength_t} T` : ""}</span></p>
           <p className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] text-ink-2 backdrop-blur">Outline: enhancing tumour, drawn by the dataset&apos;s experts</p>
         </div>
