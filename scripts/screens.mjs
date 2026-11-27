@@ -31,7 +31,7 @@ await first.locator("canvas").click({ position: { x: 258, y: 190 } });
 await first.getByRole("button", { name: "Mark the focus here" }).click();
 await page.getByRole("radio", { name: /Visible on an earlier scan/ }).click();
 await page.getByRole("button", { name: "Use in the draft" }).click();
-await page.getByRole("button", { name: "Reveal expert outlines" }).click();
+await page.getByRole("button", { name: "Reveal expert annotations" }).click();
 await shot("look-back");
 
 await page.goto("http://localhost:3130/tissue/YG_VNUGR99FHDRB");
