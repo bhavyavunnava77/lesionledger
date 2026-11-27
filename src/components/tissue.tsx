@@ -36,7 +36,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2.5 p-2.5 lg:h-dvh">
       <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
-        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <Link href="/cases" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
           Resection
           <select value={c.id} onChange={(e) => router.push(`/tissue/${e.target.value}`)} className="h-8 rounded-lg bg-black/40 px-2 text-[13px] text-ink ring-1 ring-edge">
@@ -44,7 +44,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
           </select>
         </label>
         <p className="text-[12.5px] text-ink-2">A different patient from the follow-up cases. Here each resected lesion comes with its own slide.</p>
-        <Link href="/" className="btn btn-quiet ml-auto h-8 px-2 text-[12.5px]"><ArrowLeft size={14} aria-hidden />Follow-up cases</Link>
+        <Link href="/cases" className="btn btn-quiet ml-auto h-8 px-2 text-[12.5px]"><ArrowLeft size={14} aria-hidden />Follow-up cases</Link>
       </header>
 
       <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_330px] lg:grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)]">

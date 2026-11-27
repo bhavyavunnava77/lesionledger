@@ -11,6 +11,14 @@ Before sign-off, which lesion still needs attention? LesionLedger lines up two b
 5. **3D.** The brain as glass with every lesion at its true size and place.
 6. **Tissue.** For resected lesions from a second dataset: the MRI, the lesion in 3D and the real H&E slide, with the recorded diagnosis.
 
+## Reading tools
+
+Hold **B** to blink the prior scan into the current well. **P** three planes. **↑ ↓** step through lesions, **Space** the next change missing from the draft. **M** right-drag measures instead of windowing; the window is shown on each scan, with presets. **R** reading mode (the scans take the full height on neutral grey). **L** look back. **?** lists the keys. The 3D view plays all scans in turn, and each lesion's ledger row charts its size over time.
+
+## Pages
+
+`/` the product site (figures read from `docs/cohort_pattern.json`), `/cases` the worklist, `/case/<id>` the workstation, `/tissue/<id>` a resected lesion with its slide.
+
 ## What is real and what is not
 
 | Real | Not real, and labelled so |

@@ -2,11 +2,54 @@ import { expect, test } from "@playwright/test";
 
 // The stage flow, acted out on the real public cases. Needs webdata/ (see docs/DATA_CHECK.md).
 
-test("the worklist opens on the question and lists the cases", async ({ page }) => {
+test("the site opens on the question, with figures read from the cohort count", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /which lesion tells a different story/i })).toBeVisible();
+  await expect(page.getByText(/[\d,]+ of [\d,]+ follow-up pairs/)).toBeVisible();
+  await expect(page.getByText(/patterns in annotations, not counts of lesions a radiologist missed/)).toBeVisible();
+  await expect(page.getByText("QTIM Brain-Mets-Seg · not run", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Open the workstation" }).first().click();
+  await expect(page).toHaveURL(/\/case\/BMETS0105/);
+});
+
+test("the cases page lists the follow-up cases and the resected lesions", async ({ page }) => {
+  await page.goto("/cases");
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /BMETS0105/ })).toBeVisible();
-  await expect(page.getByText(/1 new/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /right frontal/i }).first()).toBeVisible();
+});
+
+test("reading tools: blink, three planes, reading mode, time-lapse and the key list", async ({ page, isMobile }) => {
+  test.skip(Boolean(isMobile), "keyboard tools are for a reading station");
+  await page.goto("/case/BMETS0232");
+  await page.waitForTimeout(5000);
+  await page.keyboard.press("Space"); // the next change missing from the draft
+  await expect(page.getByText(/absent to 11 mm, left/)).toBeVisible();
+  await expect(page.getByText("Longest diameter on each scan")).toBeVisible();
+
+  await page.keyboard.down("b");
+  await expect(page.getByText(/shown while you hold B/)).toBeVisible();
+  await page.keyboard.up("b");
+  await expect(page.getByText(/shown while you hold B/)).toHaveCount(0);
+
+  await page.keyboard.press("p");
+  await expect(page.getByRole("button", { name: "3 planes" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("p");
+
+  await page.keyboard.press("r");
+  await expect(page.getByRole("button", { name: "Leave reading mode" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Draft impression" })).toHaveCount(0);
+  await page.keyboard.press("r");
+  await expect(page.getByRole("heading", { name: "Draft impression" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Play all scans" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Scan \d/ })).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
 });
 
 test("a correct overall impression misses one new focus; the reader confirms it and the draft is complete", async ({ page }) => {
@@ -106,7 +149,7 @@ test("the data route serves only display files from inside webdata", async ({ re
 });
 
 test("no page scrolls sideways", async ({ page }) => {
-  for (const url of ["/", "/case/BMETS0105", "/tissue/YG_VNUGR99FHDRB"]) {
+  for (const url of ["/", "/cases", "/case/BMETS0105", "/tissue/YG_VNUGR99FHDRB"]) {
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), url).toBe(true);

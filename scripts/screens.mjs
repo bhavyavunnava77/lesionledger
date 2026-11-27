@@ -5,8 +5,8 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const shot = async (name) => { await page.waitForTimeout(6000); await page.screenshot({ path: `docs/${name}.png` }); console.log("saved", name); };
 
-await page.goto("http://localhost:3130/");
-await shot("home");
+await page.goto("http://localhost:3130/cases");
+await shot("cases");
 
 await page.goto("http://localhost:3130/case/BMETS0232");
 await page.waitForTimeout(5000);

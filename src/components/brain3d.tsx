@@ -10,6 +10,7 @@ import type { MeshRef, Vec3 } from "@/lib/domain/types";
 // shell is the brain outline of the first scan, each lesion is its own mask's surface.
 // Rings are markers (a 3 mm focus would otherwise be invisible); they are not sizes.
 
+export type Frame3D = { label: string; lesions: Lesion3D[] };
 export type Lesion3D = { id: number; mesh: string; color: string; ghost: boolean; centre: Vec3; radius: number };
 
 type Props = {
@@ -23,6 +24,7 @@ type Props = {
   spin?: boolean;
   distance?: number; // camera distance in mm; larger for wide, short panes
   follow?: boolean; // turn to face the selected lesion (default) or keep spinning
+  frames?: Frame3D[]; // every scan in turn, for the time-lapse
 };
 
 const glass = () =>
@@ -84,6 +86,18 @@ function FaceLesion({ target, controls }: { target: THREE.Vector3 | null; contro
   return null;
 }
 
+/** A lesion arrives by growing from its own centre, so the eye catches what changed. */
+function Arrive({ at, children }: { at: Vec3; children: React.ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  const s = useRef(0.2);
+  useFrame((_, dt) => {
+    if (!ref.current || s.current >= 0.999) return;
+    s.current = Math.min(1, s.current + (1 - s.current) * Math.min(1, dt * 9) + 0.002);
+    ref.current.scale.setScalar(s.current);
+  });
+  return <group position={at}><group ref={ref} scale={0.2}><group position={[-at[0], -at[1], -at[2]]}>{children}</group></group></group>;
+}
+
 function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, follow = true }: Omit<Props, "meshUrl"> & { buf: ArrayBuffer }) {
   const brain = useMemo(() => (meshes.brain ? geometry(buf, meshes.brain) : null), [buf, meshes]);
   const shell = useMemo(() => glass(), []);
@@ -115,6 +129,7 @@ function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, f
             const on = selected === l.id;
             return (
               <group key={`${l.mesh}`}>
+                <Arrive at={l.centre}>
                 <mesh geometry={g} renderOrder={3}>
                   {l.ghost ? (
                     <meshBasicMaterial color={on ? "#c5cee0" : l.color} transparent opacity={on ? 0.5 : 0.2} depthWrite={false} side={THREE.DoubleSide} />
@@ -122,6 +137,7 @@ function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, f
                     <meshStandardMaterial color={l.color} emissive={l.color} emissiveIntensity={on ? 1.1 : 0.55} roughness={0.35} side={THREE.DoubleSide} />
                   )}
                 </mesh>
+                </Arrive>
                 <group position={l.centre}>
                   {(!l.ghost && l.radius < 6) || on ? <Ring radius={l.radius} color={l.color} active={on} /> : null}
                   <mesh
@@ -144,7 +160,17 @@ function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, f
   );
 }
 
-export default function Brain3D({ meshUrl, distance = 320, ...rest }: Props) {
+export default function Brain3D({ meshUrl, distance = 320, frames, ...rest }: Props) {
+  // Time-lapse: null is the live view; a number is the scan being shown.
+  const [frame, setFrame] = useState<number | null>(null);
+  const playing = frame != null;
+  const count = frames?.length ?? 0;
+  useEffect(() => {
+    if (!playing || count < 2) return;
+    const id = setInterval(() => setFrame((f) => (f == null ? null : (f + 1) % count)), 1500);
+    return () => clearInterval(id);
+  }, [playing, count]);
+  const shown = playing && frames ? frames[Math.min(frame, count - 1)] : null;
   // Keyed by address, so a mesh from the previous case is never drawn for this one.
   const [got, setGot] = useState<{ url: string; buf: ArrayBuffer | null; failed: boolean } | null>(null);
   useEffect(() => {
@@ -157,8 +183,21 @@ export default function Brain3D({ meshUrl, distance = 320, ...rest }: Props) {
   if (failed) return <div className="grid h-full place-items-center text-[12.5px] text-ink-3">The 3D model could not be loaded.</div>;
   if (!buf) return <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div>;
   return (
-    <Canvas camera={{ position: [-0.38 * distance, 0.29 * distance, 0.88 * distance], fov: 30, near: 10, far: 2000 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
-      <Scene buf={buf} {...rest} />
-    </Canvas>
+    <div className="relative h-full w-full">
+      <Canvas camera={{ position: [-0.38 * distance, 0.29 * distance, 0.88 * distance], fov: 30, near: 10, far: 2000 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+        <Scene buf={buf} {...rest} lesions={shown ? shown.lesions : rest.lesions} selected={shown ? null : rest.selected} slab={shown ? null : rest.slab} />
+      </Canvas>
+      {count > 1 ? (
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-2 text-[12px]">
+          {shown ? (
+            <span className="flex items-center gap-2 rounded-lg bg-black/55 px-2 py-1 backdrop-blur" role="status">
+              <span className="tnum font-semibold">{shown.label}</span>
+              <span className="flex gap-1" aria-hidden>{frames!.map((_, i) => <span key={i} className={`size-1.5 rounded-full ${i === frame ? "bg-ice" : "bg-white/25"}`} />)}</span>
+            </span>
+          ) : null}
+          <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setFrame(playing ? null : 0)} aria-pressed={playing}>{playing ? "Stop" : "Play all scans"}</button>
+        </div>
+      ) : null}
+    </div>
   );
 }

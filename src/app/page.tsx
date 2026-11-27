@@ -1,82 +1,196 @@
+import Image from "next/image";
 import Link from "next/link";
 import { HomeBrain } from "@/components/home-brain";
 import { Mark } from "@/components/mark";
+import { SourceTag } from "@/components/source-tag";
+import { Glyph } from "@/components/status";
 import { compare } from "@/lib/domain/ledger";
+import { ai, expert, reader } from "@/lib/domain/sources";
 import { caseIndex, followUpCase } from "@/lib/server/cases";
+import { lookbackEvidence } from "@/lib/server/evidence";
+import "./site.css";
 
 export const dynamic = "force-dynamic";
 
-function Trend({ values }: { values: number[] }) {
-  const max = Math.max(...values, 0.001), W = 64, H = 22;
-  const x = (i: number) => 3 + (i * (W - 6)) / Math.max(values.length - 1, 1), y = (v: number) => H - 3 - (Math.sqrt(v) / Math.sqrt(max)) * (H - 6);
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Total lesion volume on each scan: ${values.map((v) => `${v} mL`).join(", ")}`}>
-      <path d={values.map((v, i) => `${i ? "L" : "M"}${x(i)} ${y(v)}`).join("")} fill="none" stroke="#a9c8ff" strokeWidth="1.4" />
-      {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="1.8" fill="#04060b" stroke="#a9c8ff" strokeWidth="1.1" />)}
-    </svg>
-  );
+const n = (v: number) => v.toLocaleString("en-US");
+
+// Screens are captured from the running app by scripts/screens.mjs (public/site/).
+function Shot({ src, alt, priority = false }: { src: string; alt: string; priority?: boolean }) {
+  return <div className="shot"><Image src={src} alt={alt} width={1920} height={1200} priority={priority} sizes="(min-width: 1100px) 62vw, 100vw" /></div>;
 }
 
-export default async function Home() {
-  const index = await caseIndex();
-  const lead = (await followUpCase("BMETS0105")) ?? (index.ucsd[0] ? await followUpCase(index.ucsd[0].id) : null);
-  const leadPair = lead ? { prior: lead.scans[0].tp, current: lead.scans[1].tp } : null;
-  const leadRows = lead && leadPair ? compare(lead, leadPair.prior, leadPair.current) : [];
-  const smaller = leadRows.filter((r) => ["smaller", "not_seen", "resected"].includes(r.change)).length;
-  const fresh = leadRows.filter((r) => r.change === "new").length;
-  return (
-    <main className="mx-auto grid min-h-dvh max-w-[1500px] gap-6 px-5 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-10 lg:px-10">
-      <div>
-        <p className="flex items-center gap-2"><Mark size={26} /><span className="display text-[19px]">LesionLedger</span></p>
-        <h1 className="display mt-8 max-w-[15ch] text-[44px] leading-[1.02] sm:text-[60px]">Before you sign, which lesion tells a different story?</h1>
-        <p className="mt-5 max-w-[56ch] text-[16.5px] leading-relaxed text-ink-2">
-          A brain MRI with many metastases can be better overall and still hide one lesion that is new. LesionLedger lines up two scans, follows every lesion between them, and checks that the draft report accounts for each one that is new or larger.
-        </p>
+const TOOLS: { keys: string[]; title: string; text: string }[] = [
+  { keys: ["B"], title: "Blink", text: "Hold one key and the current scan flips to the prior at the same place. A lesion that is new appears and disappears under your finger." },
+  { keys: ["P"], title: "Three planes", text: "Axial, coronal and sagittal together, centred on the lesion, before you believe a 3 mm focus." },
+  { keys: ["↑", "↓"], title: "Lesion by lesion", text: "Step through the ledger from the keyboard. Space jumps to the next change the draft leaves out." },
+  { keys: ["M"], title: "Window and measure", text: "Right-drag to window, or switch it to a ruler and check a size yourself. The window is always on screen." },
+  { keys: ["R"], title: "Reading mode", text: "The two scans take the full height and the room goes neutral grey, so colour never sits beside the image." },
+  { keys: ["L"], title: "Look back", text: "Open every earlier scan at the same place, outlines hidden, and decide when the lesion first showed." },
+];
 
-        <h2 className="mt-9 text-[13px] font-medium text-ink-3">Follow-up cases</h2>
-        {index.ucsd.length ? (
-          <ul className="glass mt-2 divide-y divide-edge overflow-hidden">
-            {index.ucsd.map((x) => (
-              <li key={x.id}>
-                <Link href={`/case/${x.id}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-2.5 hover:bg-glass-2">
-                  <span className="min-w-0">
-                    <span className="tnum block text-[14.5px] font-semibold">{x.id}</span>
-                    <span className="block truncate text-[12.5px] text-ink-3">{x.primary} primary, {x.scans} scans, {x.tracks} lesion{x.tracks === 1 ? "" : "s"} followed</span>
-                  </span>
-                  <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{x.fields.map((f) => (f == null ? "?" : f)).join(" / ")} T</span>
-                  <Trend values={x.total_ml} />
-                </Link>
+export default async function Site() {
+  const [index, evidence, lead] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105")]);
+  const pair = lead ? { prior: lead.scans[0].tp, current: lead.scans[1].tp } : null;
+  const rows = lead && pair ? compare(lead, pair.prior, pair.current) : [];
+  const gone = rows.filter((r) => ["smaller", "not_seen", "resected"].includes(r.change)).length;
+  const fresh = rows.filter((r) => r.change === "new").length;
+  const open = index.ucsd.some((x) => x.id === "BMETS0105") ? "/case/BMETS0105" : "/cases";
+  return (
+    <div className="relative isolate overflow-x-clip">
+      <header className="site-nav">
+        <nav className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-5 lg:px-10" aria-label="Main">
+          <Link href="/" className="flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
+          <div className="ml-auto hidden items-center gap-6 text-[14px] text-ink-2 md:flex">
+            <a href="#how" className="hover:text-ink">How it reads</a>
+            <a href="#evidence" className="hover:text-ink">Why it matters</a>
+            <a href="#sources" className="hover:text-ink">Sources</a>
+            <a href="#limits" className="hover:text-ink">Limits</a>
+          </div>
+          <Link href={open} className="btn btn-primary ml-auto h-9 md:ml-0">Open the workstation</Link>
+        </nav>
+      </header>
+
+      <main>
+        {/* Hero: the question, and one real brain with the lesion that answers it. */}
+        <section className="relative mx-auto grid max-w-[1400px] items-center gap-6 px-5 pb-10 pt-12 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-4 lg:px-10 lg:pb-16 lg:pt-16">
+          <div aria-hidden className="hero-light" />
+          <div>
+            <h1 className="hero-title">Before you sign, which lesion tells a different story?</h1>
+            <p className="lede mt-7">
+              A follow-up brain MRI with many metastases can be better overall and still hold one lesion that is new. LesionLedger lines up the scans, follows every lesion between them, and checks that the report accounts for each one that changed.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link href={open} className="btn btn-primary h-11 px-5 text-[15px]">Open the workstation</Link>
+              <Link href="/cases" className="btn h-11 px-5 text-[15px]">Browse the cases</Link>
+            </div>
+            <p className="mt-6 max-w-[60ch] text-[13px] leading-snug text-ink-3">A research prototype, not a medical device. It runs on public, de-identified research scans.</p>
+          </div>
+          {lead && pair ? (
+            <div className="relative h-[380px] sm:h-[480px] lg:h-[min(72dvh,700px)]">
+              <HomeBrain c={lead} prior={pair.prior} current={pair.current} />
+              <div className="glass pointer-events-none absolute bottom-3 left-3 max-w-[340px] px-3.5 py-2.5 text-[13px] leading-snug">
+                <p className="font-semibold">One patient, scan 1 to scan 2</p>
+                <p className="mt-0.5 text-ink-2">{gone} lesions smaller or gone. <span className="font-semibold text-new">{fresh} new</span>, ringed in red. A report can say the first and leave out the second.</p>
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        <div className="rule mx-auto max-w-[1400px]" />
+
+        {/* Evidence, as sentences. Figures come from docs/cohort_pattern.json. */}
+        {evidence ? (
+          <section id="evidence" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-16 lg:px-10 lg:py-24">
+            <h2 className="text-[14px] font-medium text-ink-3">Why it matters, counted on {n(evidence.patients)} patients</h2>
+            <div className="mt-6 grid gap-10 lg:grid-cols-2 lg:gap-16">
+              <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where the total lesion volume fell, a lesion appeared that had never been outlined before.</p>
+              <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan alone had been outlined on an older one, in {evidence.patientsHit} of {evidence.patientsWithThree} patients with three or more scans.</p>
+            </div>
+            <p className="mt-8 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-3">
+              Counted from the expert annotations of the whole UCSD-BMETS-Longitudinal collection, with lesions matched between scans by overlap within {evidence.linkMm} mm (the second figure stays between {evidence.range[0].toFixed(1)}% and {evidence.range[1].toFixed(1)}% from 2 to 5 mm). These are patterns in annotations, not counts of lesions a radiologist missed: a lesion can respond to treatment, stop being outlined and recur, and falling volume includes surgery.
+            </p>
+          </section>
+        ) : null}
+
+        {/* How it reads: a real sequence, so it is numbered. */}
+        <section id="how" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pb-8 lg:px-10">
+          <h2 className="section-title max-w-[18ch]">Four moves, from two scans to a signed report.</h2>
+          <ol className="mt-12 space-y-20 lg:space-y-28">
+            <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)] lg:gap-14">
+              <div>
+                <p className="step-no">1</p>
+                <h3 className="mt-2 text-[26px] leading-tight">Compare, with every lesion kept in step</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Prior and current scans scroll together. Each lesion is followed across all scans and marked by what it did: new, back, larger, stable, smaller, gone. The ledger gives its size on every scan and the cautions to weigh, such as a change from 1.5 T to 3 T or radiation in between.</p>
+                <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13.5px] text-ink-2">
+                  {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((c) => <li key={c} className="inline-flex items-center gap-1.5"><Glyph change={c} size={13} />{{ new: "New", reappeared: "Back", larger: "Larger", stable: "Stable", smaller: "Smaller", not_seen: "Not seen" }[c]}</li>)}
+                </ul>
+              </div>
+              <Shot src="/site/compare.webp" alt="The workstation: prior and current scans side by side, a new 11 mm lesion ringed on the current scan, the lesion ledger and the draft impression." priority />
+            </li>
+            <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] lg:gap-14">
+              <Shot src="/site/complete.webp" alt="The draft impression after the reader confirmed a finding: a sentence naming the lesion has been added and the status reads that the draft accounts for every change." />
+              <div className="lg:order-none">
+                <p className="step-no">2</p>
+                <h3 className="mt-2 text-[26px] leading-tight">Account for every change in the draft</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">The draft impression is checked against the ledger. One click jumps both scans to the lesion it leaves out. Confirm it, mark it uncertain, or say it is not new. A confirmed finding becomes a sentence that links back to its images, built only from measured values.</p>
+              </div>
+            </li>
+            <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)] lg:gap-14">
+              <div>
+                <p className="step-no">3</p>
+                <h3 className="mt-2 text-[26px] leading-tight">Look back before calling it new</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Every earlier scan opens at the same place with its outlines hidden. Mark the earliest convincing evidence, or say there is none, or that the comparison is limited. Only then can the expert annotations be revealed. Change your reading and the sentence in the report changes with you.</p>
+              </div>
+              <Shot src="/site/lookback.webp" alt="The look back: three earlier scans and the current one at the same place, the reader's mark on scan 1, the reading chosen and the sentence it produced." />
+            </li>
+            <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] lg:gap-14">
+              <Shot src="/site/tissue.webp" alt="A resected lesion: the MRI before surgery with the lesion outlined, the lesion in 3D, and the H&E slide of the tissue with its recorded diagnosis." />
+              <div>
+                <p className="step-no">4</p>
+                <h3 className="mt-2 text-[26px] leading-tight">When a lesion is resected, see the tissue</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">For lesions that went to surgery, the MRI sits beside the real H&amp;E slide and the recorded diagnosis and markers, linked by the resection, with a scale bar down to single cells.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        {/* Reading tools. */}
+        <section className="mx-auto max-w-[1400px] px-5 py-20 lg:px-10 lg:py-28">
+          <h2 className="section-title max-w-[20ch]">Built to be read at, from the keyboard.</h2>
+          <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+            {TOOLS.map((t) => (
+              <li key={t.title} className="border-t border-edge pt-4">
+                <p className="flex items-center gap-1.5">{t.keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</p>
+                <h3 className="mt-3 text-[19px]">{t.title}</h3>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{t.text}</p>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="glass mt-2 px-4 py-3 text-[13.5px] text-ink-2">No cases are built yet. Run scripts/build_cases.py after downloading the data (docs/DATA_CHECK.md).</p>
-        )}
+        </section>
 
-        {index.yale.length ? (
-          <>
-            <h2 className="mt-6 text-[13px] font-medium text-ink-3">Resected lesions with their tissue slides</h2>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {index.yale.map((x) => (
-                <li key={x.id}><Link href={`/tissue/${x.id}`} className="btn h-auto flex-col items-start gap-0 py-1.5 text-left"><span className="text-[13px] first-letter:uppercase">{x.location}</span><span className="text-[11.5px] font-normal text-ink-3">{x.histology}, {x.size_cm_sheet} cm</span></Link></li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-        <p className="mt-8 max-w-[70ch] text-[11.5px] leading-snug text-ink-3">
-          Research prototype for the RSNA 2026 Vibe Coding Hackathon. Not a medical device. All scans, outlines and slides are public, de-identified research data from The Cancer Imaging Archive (UCSD-BMETS-Longitudinal and Brain-Mets-Lung-MRI-Path-Segs, both CC BY 4.0).
-        </p>
-      </div>
-
-      {lead && leadPair ? (
-        <div className="relative h-[420px] lg:h-[min(78dvh,760px)]">
-          <HomeBrain c={lead} prior={leadPair.prior} current={leadPair.current} />
-          <div className="glass pointer-events-none absolute bottom-4 left-4 max-w-[330px] px-3.5 py-2.5 text-[13px] leading-snug">
-            <p className="font-semibold">{lead.id}, scan 1 to scan 2</p>
-            <p className="mt-0.5 text-ink-2">{smaller} lesions smaller or gone. <span className="font-semibold text-new">{fresh} new</span>, ringed in red. A report can say the first and miss the second.</p>
+        {/* Sources. */}
+        <section id="sources" className="mx-auto grid max-w-[1400px] scroll-mt-20 items-start gap-10 px-5 pb-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-16 lg:px-10 lg:pb-28">
+          <div>
+            <h2 className="section-title max-w-[16ch]">Every mark says who or what made it.</h2>
+            <p className="lede mt-6">An outline can come from an expert, from the reader, or from a model. They are never mixed and never unlabelled. A model is named as having run only when a run is on record, with its version.</p>
           </div>
+          <ul className="glass divide-y divide-edge">
+            {[
+              { tag: expert("UCSD"), text: "An outline supplied with the scans and approved by a neuroradiologist. Every size in the ledger is measured on it." },
+              { tag: reader("01", 120), text: "Your own mark, placed during a look back, before any annotation is shown." },
+              { tag: ai(), text: "The model layer. Nothing is drawn for it until it has really run on that scan." },
+            ].map((x, i) => (
+              <li key={i} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:gap-5">
+                <span className="shrink-0 sm:w-[270px]"><SourceTag source={x.tag} /></span>
+                <span className="text-[14.5px] leading-snug text-ink-2">{x.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Limits, stated plainly. */}
+        <section id="limits" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pb-24 lg:px-10">
+          <div className="glass grid gap-8 p-6 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] lg:gap-14 lg:p-10">
+            <h2 className="section-title">What it does not do, yet.</h2>
+            <ul className="space-y-4 text-[15.5px] leading-relaxed text-ink-2">
+              <li><span className="font-semibold text-ink">It does not find lesions.</span> Today every lesion comes from the expert annotations supplied with the data. A published research model is planned for the model layer and is shown as not run.</li>
+              <li><span className="font-semibold text-ink">The draft reports are written for demonstration.</span> The public collection has scans and outlines but no reports, and the app says so on each draft.</li>
+              <li><span className="font-semibold text-ink">It is not a medical device.</span> It is a research prototype on public, de-identified data, and nothing here is for diagnosis or treatment.</li>
+              <li><span className="font-semibold text-ink">Lesion matching is a rule, not a reader.</span> Lesions are matched across scans by overlap within a few millimetres; that rule has not been checked against a radiologist.</li>
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-edge">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-5 px-5 py-10 text-[13px] leading-relaxed text-ink-3 lg:flex-row lg:items-start lg:gap-16 lg:px-10">
+          <p className="flex shrink-0 items-center gap-2 text-ink-2"><Mark size={20} /><span className="display text-[16px]">LesionLedger</span></p>
+          <p className="max-w-[90ch]">
+            Scans, annotations and clinical tables: UCSD-BMETS-Longitudinal (Correia de Verdier et al., The Cancer Imaging Archive, doi 10.7937/5ejb-9g94). MRI, annotations, slides and diagnoses for resected lesions: Brain-Mets-Lung-MRI-Path-Segs (Chadha et al., The Cancer Imaging Archive, doi 10.7937/k0sm-y874). Both are shared under CC BY 4.0. Viewer: NiiVue. Slides: OpenSeadragon.
+          </p>
+          <Link href="/cases" className="btn h-9 shrink-0 self-start">Browse the cases</Link>
         </div>
-      ) : null}
-    </main>
+      </footer>
+    </div>
   );
 }

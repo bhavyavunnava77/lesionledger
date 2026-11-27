@@ -64,6 +64,47 @@ function Spark({ row, c, prior, current }: { row: Row; c: Case; prior: string; c
   );
 }
 
+/** Longest diameter on every scan, on a time axis, with radiation marked. */
+function Trend({ row, c, prior, current }: { row: Row; c: Case; prior: string; current: string }) {
+  const W = 336, H = 108, L = 42, R = 46, T = 14, B = 24;
+  const months = c.scans.map((s, i) => s.months_from_first ?? i * 3);
+  const span = Math.max(months[months.length - 1] - months[0], 1);
+  const vals = c.scans.map((s) => row.track.scans[s.tp]?.diameter_mm ?? null);
+  const top = Math.max(10, Math.ceil(Math.max(...vals.map((v) => v ?? 0)) / 5) * 5);
+  const x = (i: number) => L + ((months[i] - months[0]) / span) * (W - L - R);
+  const y = (v: number) => T + (1 - v / top) * (H - T - B);
+  const hex = CHANGE[row.change].hex;
+  const segs: string[] = [];
+  vals.forEach((v, i) => { if (v != null && vals[i - 1] != null) segs.push(`M${x(i - 1)} ${y(vals[i - 1]!)}L${x(i)} ${y(v)}`); });
+  const lastSeen = vals.map((v, i) => (v != null ? i : -1)).filter((i) => i >= 0).pop();
+  return (
+    <figure className="mt-2">
+      <figcaption className="text-[12px] text-ink-3">Longest diameter on each scan</figcaption>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Longest diameter by scan: ${vals.map((v, i) => `scan ${i + 1} ${v == null ? "not annotated" : `${v} mm`}`).join(", ")}`}>
+        <path d={`M${L} ${y(0)}H${W - R}M${L} ${y(top)}H${W - R}`} stroke="rgb(190 208 255 / 0.13)" />
+        <text x={L - 6} y={y(top) + 4} textAnchor="end" fontSize="10.5" fill="#717c96">{top} mm</text>
+        <text x={L - 6} y={y(0) + 4} textAnchor="end" fontSize="10.5" fill="#717c96">0</text>
+        {c.scans.map((s, i) => i > 0 && s.radiation_before ? (
+          <g key={`rt${s.tp}`}><path d={`M${(x(i - 1) + x(i)) / 2} ${T - 2}V${y(0)}`} stroke="#f0b541" strokeWidth="1" strokeDasharray="2 3" opacity="0.7" /><text x={(x(i - 1) + x(i)) / 2} y={T - 3} textAnchor="middle" fontSize="9.5" fill="#f0b541">radiation</text></g>
+        ) : null)}
+        <path d={segs.join("")} stroke={hex} strokeWidth="2" fill="none" strokeLinecap="round" />
+        {vals.map((v, i) => {
+          const on = c.scans[i].tp === prior || c.scans[i].tp === current;
+          return (
+            <g key={i}>
+              {v == null
+                ? <circle cx={x(i)} cy={y(0)} r="3.2" fill="#04060b" stroke="rgb(190 208 255 / 0.4)" strokeWidth="1.2" strokeDasharray="2 1.6" />
+                : <circle cx={x(i)} cy={y(v)} r={on ? 4.2 : 3} fill={on ? hex : "#04060b"} stroke={hex} strokeWidth="1.6" />}
+              <text x={x(i)} y={H - 7} textAnchor="middle" fontSize="10.5" fill={on ? "#a5aec4" : "#717c96"} fontWeight={on ? 600 : 400}>{months[i] ? `${months[i]} mo` : "first"}</text>
+            </g>
+          );
+        })}
+        {lastSeen != null ? <text x={x(lastSeen) + 8} y={y(vals[lastSeen]!) + 4} fontSize="11.5" fontWeight="600" fill="#e9edf6">{fmtMm(vals[lastSeen]!)}</text> : null}
+      </svg>
+    </figure>
+  );
+}
+
 const DECISION_WORD: Record<Decision, string> = { confirmed: "Confirmed by reader", uncertain: "Marked uncertain", seen_before: "Reader: visible on an earlier scan", same_as_prior: "Reader: not new", not_a_lesion: "Reader: not a lesion" };
 
 export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSelect, onDecide, onLookBack }: {
@@ -112,6 +153,7 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSe
                       <div className="mx-2 mb-2 mt-1 rounded-xl bg-black/30 px-3 py-2.5 ring-1 ring-edge">
                         <p className="tnum text-[12px] text-ink-2">Image {e.axial_slice + 1}, volume {fmtMl(e.volume_ml)}{r.current && r.prior ? ` (was ${fmtMl(r.prior.volume_ml)})` : ""}.</p>
                         <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">Measured on <SourceTag source={expert("UCSD")} /></p>
+                        <Trend row={r} c={c} prior={prior} current={current} />
                         {notes.map((n) => (
                           <p key={n} className="mt-1.5 flex gap-1.5 text-[12.5px] leading-snug text-ink"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />{n}</p>
                         ))}
