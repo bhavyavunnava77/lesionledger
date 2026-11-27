@@ -39,6 +39,48 @@ test("a clearly new 11 mm lesion is found on the melanoma case", async ({ page }
   await expect(page.getByText(/Radiation was given between these scans/)).toBeVisible();
 });
 
+test("look back: the reader marks an earlier scan, changes their mind, and the draft follows", async ({ page }) => {
+  await page.goto("/case/BMETS0232");
+  await page.getByRole("button", { name: /Scan 4/ }).click();
+  await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
+  await page.getByRole("button", { name: /Look back/ }).click();
+  await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
+  await expect(page.getByText("Outlines hidden").first()).toBeVisible();
+  // Nothing can be revealed, and no earlier scan chosen, before the reader commits.
+  await expect(page.getByRole("button", { name: "Reveal expert outlines" })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /Visible on an earlier scan/ })).toBeDisabled();
+
+  // Mark the spot on scan 1 (the wells open centred on the lesion's position).
+  await page.waitForTimeout(6000);
+  const first = page.locator(".well").first();
+  await first.locator("canvas").click({ position: { x: 120, y: 120 } });
+  await first.getByRole("button", { name: "Mark the focus here" }).click();
+  await expect(first.getByRole("button", { name: /Your mark, image \d+/ })).toBeVisible();
+
+  await page.getByRole("radio", { name: /Visible on an earlier scan/ }).click();
+  await expect(page.getByText(/visible in retrospect on scan 1 \(image \d+\)\./)).toBeVisible();
+  await page.getByRole("button", { name: "Use in the draft" }).click();
+  await expect(page.getByText("The draft now says")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /draft/i })).toHaveText("Draft accounts for every change");
+
+  // Change of mind: the sentence in the draft changes with it.
+  await page.getByRole("radio", { name: /Comparison limited/ }).click();
+  await expect(page.getByText(/whether it is new cannot be determined\./)).toBeVisible();
+  await expect(page.getByText("The draft now says")).toBeVisible();
+
+  // Only now the expert outlines.
+  await page.getByRole("button", { name: "Reveal expert outlines" }).click();
+  await expect(page.getByText(/Scan 1\. The experts outlined this lesion here/)).toBeVisible();
+  await expect(page.getByText(/Your mark is [\d.]+ mm from where the lesion sits/)).toBeVisible();
+  await expect(page.getByText("An absent outline does not establish that the lesion was absent.")).toBeVisible();
+
+  // Back in the ledger, the sentence reopens the evidence behind it.
+  await page.getByRole("button", { name: "Back to the ledger" }).click();
+  await page.getByRole("button", { name: /whether it is new cannot be determined/ }).click();
+  await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Your mark, image \d+/ })).toBeVisible();
+});
+
 test("the tissue page shows the resected lesion with its own slide and records", async ({ page }) => {
   await page.goto("/tissue/YG_VNUGR99FHDRB");
   await expect(page.getByRole("heading", { name: "Adenocarcinoma" })).toBeVisible();

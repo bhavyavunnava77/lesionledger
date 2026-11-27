@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { cautions, compare, context } from "@/lib/domain/ledger";
 import { check, claims, numbersComeFrom, open, revise, sentenceFor, sentences } from "@/lib/domain/draft";
+import { earlierScans, markDistanceMm, outlineFact, type Lookback } from "@/lib/domain/lookback";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
 
 const entry = (d: number, extra: Partial<ScanEntry> = {}): ScanEntry => ({ volume_ml: (d / 10) ** 3 * 0.5, enhancing_ml: 0.01, diameter_mm: d, voxels: 10, parts: 1, centroid_vox: [10, 10, 10], centroid_mm: [0, 0, 0], axial_slice: 41, side: "right", ...extra });
@@ -100,6 +101,67 @@ describe("checking the draft", () => {
   it("rejects wording with a number the ledger never gave", () => {
     expect(numbersComeFrom("New 3.8 mm focus (L3, image 42).", "3.8 3 42").ok).toBe(true);
     expect(numbersComeFrom("New 5 mm focus (L3).", "3.8 3 42").stray).toEqual(["5"]);
+  });
+});
+
+describe("looking back for when a lesion first became visible", () => {
+  const rows = compare(CASE, "02", "03");
+  const ctx = context(CASE, "02", "03");
+  const l4 = rows.find((r) => r.id === 4)!; // on scans 1 and 3, not outlined on scan 2
+  const first = compare(CASE, "01", "02");
+  const ctx1 = context(CASE, "01", "02");
+  const l3 = first.find((r) => r.id === 3)!; // 3.8 mm, first outlined on scan 2 after 1.5 T to 3 T
+  const lb = (verdict: Lookback["verdict"], marks: Lookback["marks"] = {}): Lookback => ({ verdict, marks, revealed: false });
+
+  it("lists the scans before the current one, oldest first", () => {
+    expect(earlierScans(CASE, "03")).toEqual(["01", "02"]);
+    expect(earlierScans(CASE, "01")).toEqual([]);
+  });
+
+  it("words the sentence from the reader's verdict", () => {
+    expect(sentenceFor(l3, "seen_before", ctx1, lb("prior_correlate", { "01": [10, 10, 40] }))).toBe("3.8 mm enhancing focus on the right (L3, image 42), visible in retrospect on scan 1 (image 41).");
+    expect(sentenceFor(l3, "confirmed", ctx1, lb("no_correlate"))).toBe("New 3.8 mm enhancing focus on the right (L3, image 42), with no correlate on the earlier examination. Field strength changed from 1.5 T to 3 T, which may account for its visibility.");
+    expect(sentenceFor(l3, "uncertain", ctx1, lb("limited"))).toBe("3.8 mm enhancing focus on the right (L3, image 42). Comparison with the earlier examination is limited by the change from 1.5 T to 3 T, so whether it is new cannot be determined.");
+    expect(sentenceFor(l4, "confirmed", ctx, lb("no_correlate"), 2)).toMatch(/no correlate on the 2 earlier examinations\.$/);
+  });
+
+  it("cites the earliest marked scan when several are marked", () => {
+    expect(sentenceFor(l4, "seen_before", ctx, lb("prior_correlate", { "02": [1, 1, 9], "01": [1, 1, 7] }), 2)).toMatch(/visible in retrospect on scan 1 \(image 8\)\.$/);
+  });
+
+  it("rewrites its own sentence when the reader changes their mind, and nothing else", () => {
+    const draft = "Marked decrease. No new lesions.";
+    const a = revise(draft, first, { 3: "confirmed" }, ctx1, { lookbacks: { 3: lb("no_correlate") } });
+    expect(a.text).toBe(`Marked decrease. ${a.inserted[3]}`); // the denial is dropped beside a confirmed new lesion
+    const b = revise(a.text, first, { 3: "seen_before" }, ctx1, { lookbacks: { 3: lb("prior_correlate", { "01": [10, 10, 40] }) }, inserted: a.inserted });
+    expect(b.text).toBe("Marked decrease. 3.8 mm enhancing focus on the right (L3, image 42), visible in retrospect on scan 1 (image 41).");
+    const c = revise(b.text, first, {}, ctx1, { inserted: b.inserted }); // decision undone
+    expect(c.text).toBe("Marked decrease.");
+  });
+
+  it("keeps 'no new lesions' when the reader finds the lesion on an earlier scan", () => {
+    const r = revise("Stable. No new lesions.", first, { 3: "seen_before" }, ctx1, { lookbacks: { 3: lb("prior_correlate", { "01": [10, 10, 40] }) } });
+    expect(r.text).toMatch(/^Stable\. No new lesions\. 3\.8 mm/);
+    expect(open(check(r.text, first, { 3: "seen_before" }))).toEqual([]);
+  });
+
+  it("leaves a sentence the reader has edited alone", () => {
+    const a = revise("Decrease.", first, { 3: "confirmed" }, ctx1);
+    const edited = a.text.replace("New 3.8 mm", "Tiny new");
+    const b = revise(edited, first, { 3: "uncertain" }, ctx1, { inserted: a.inserted });
+    expect(b.text).toBe(edited);
+  });
+
+  it("says what the expert outlines hold at that spot on an earlier scan", () => {
+    expect(outlineFact(CASE, l4, "01")).toMatchObject({ outlined: true, diameter_mm: 6 });
+    const f = outlineFact(CASE, l4, "02");
+    expect(f.outlined).toBe(false);
+    expect(f.nearest?.distance_mm).toBe(0); // the test lesions share one position
+  });
+
+  it("measures a reader's mark against the lesion's position", () => {
+    expect(markDistanceMm(CASE, l3, [10, 10, 41])).toBe(0);
+    expect(markDistanceMm(CASE, l3, [13, 14, 41])).toBe(5);
   });
 });
 

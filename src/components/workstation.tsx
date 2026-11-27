@@ -8,10 +8,12 @@ import type { Niivue } from "@niivue/niivue";
 import { Microscope, ZoomIn } from "lucide-react";
 import type { Case, CaseIndex } from "@/lib/domain/types";
 import { compare, context, fmtMm, scanNo } from "@/lib/domain/ledger";
-import { check, open, revise, type Decision } from "@/lib/domain/draft";
+import { check, open, revise, sentenceFor, type Decision } from "@/lib/domain/draft";
+import { earlierScans, emptyLookback, type Lookback, type Verdict } from "@/lib/domain/lookback";
 import { draftFor } from "@/lib/domain/drafts";
 import { ScanView, type Lut, type Overlay, type ScanHandle } from "./scan-view";
 import { Draft, Ledger, Timeline } from "./panels";
+import { LookBack } from "./lookback";
 import { CHANGE, rgb } from "./status";
 import { Mark } from "./mark";
 import type { Lesion3D } from "./brain3d";
@@ -39,6 +41,10 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
   const [decisions, setDecisions] = useState<Record<string, Record<number, Decision>>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [slice, setSlice] = useState<{ i: number; n: number } | null>(null);
+  // Look-back reviews, and the sentences this tool has put in the draft (so they can be rewritten).
+  const [lookbacks, setLookbacks] = useState<Record<string, Record<number, Lookback>>>({});
+  const [inserted, setInserted] = useState<Record<string, Record<number, string>>>({});
+  const [looking, setLooking] = useState<number | null>(null);
 
   const k = keyOf(pair);
   const start = draftFor(c.id, pair.prior, pair.current);
@@ -48,7 +54,10 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
   const ctx = useMemo(() => context(c, priorTp, currentTp), [c, priorTp, currentTp]);
   const checks = useMemo(() => check(text, rows, dec), [text, rows, dec]);
   const openItems = open(checks);
-  const canAdd = useMemo(() => revise(text, rows, dec, ctx).added.length > 0, [text, rows, dec, ctx]);
+  const lbs = useMemo(() => lookbacks[k] ?? {}, [lookbacks, k]);
+  const mine = useMemo(() => inserted[k] ?? {}, [inserted, k]);
+  const earlier = useMemo(() => earlierScans(c, currentTp).length, [c, currentTp]);
+  const canAdd = useMemo(() => revise(text, rows, dec, ctx, { lookbacks: lbs, inserted: mine, earlier }).text !== text, [text, rows, dec, ctx, lbs, mine, earlier]);
 
   // Colour every lesion by what it did between the two scans; dim the rest when one is chosen.
   const lut = useMemo<Lut>(() => {
@@ -81,25 +90,50 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
   }, [rows, zoom]);
 
   const select = (id: number) => { setSelected(id); focus(id); };
-  const choose = (p: Pair) => { setPair(p); setSelected(null); setEditing(false); };
+  const choose = (p: Pair) => { setPair(p); setSelected(null); setEditing(false); setLooking(null); };
 
   const review = () => {
     if (!openItems.length) return;
     const at = openItems.findIndex((x) => x.row.id === selected);
     select(openItems[(at + 1) % openItems.length].row.id);
   };
-  const decide = (id: number, d: Decision | null) =>
-    setDecisions((all) => {
-      const mine = { ...(all[k] ?? {}) };
-      if (d) mine[id] = d; else delete mine[id];
-      return { ...all, [k]: mine };
-    });
-  const add = () => setDrafts((all) => ({ ...all, [k]: revise(text, rows, dec, ctx).text }));
-  const reset = () => {
-    setDrafts((all) => { const n = { ...all }; delete n[k]; return n; });
-    setDecisions((all) => { const n = { ...all }; delete n[k]; return n; });
-    setEditing(false);
+
+  /** Bring the draft in line with the decisions; sentences this tool wrote are rewritten. */
+  const write = (nextDec: Record<number, Decision>, nextLbs: Record<number, Lookback>) => {
+    const r = revise(text, rows, nextDec, ctx, { lookbacks: nextLbs, inserted: mine, earlier });
+    setDrafts((all) => ({ ...all, [k]: r.text }));
+    setInserted((all) => ({ ...all, [k]: r.inserted }));
   };
+  const decide = (id: number, d: Decision | null) => {
+    const nextDec = { ...dec };
+    if (d) nextDec[id] = d; else delete nextDec[id];
+    // A decision made in the ledger replaces any look-back reading for that lesion (its marks are kept).
+    const nextLbs = lbs[id] ? { ...lbs, [id]: { ...lbs[id], verdict: null } } : lbs;
+    setDecisions((all) => ({ ...all, [k]: nextDec }));
+    setLookbacks((all) => ({ ...all, [k]: nextLbs }));
+    if (mine[id] !== undefined) write(nextDec, nextLbs); // already in the draft: the draft follows
+  };
+  const FROM_VERDICT: Record<Verdict, Decision> = { prior_correlate: "seen_before", no_correlate: "confirmed", limited: "uncertain" };
+  const setLookback = (id: number, lb: Lookback) => {
+    const nextLbs = { ...lbs, [id]: lb };
+    const nextDec = { ...dec };
+    if (lb.verdict) nextDec[id] = FROM_VERDICT[lb.verdict]; else delete nextDec[id];
+    setLookbacks((all) => ({ ...all, [k]: nextLbs }));
+    setDecisions((all) => ({ ...all, [k]: nextDec }));
+    if (mine[id] !== undefined) write(nextDec, nextLbs);
+  };
+  const add = () => write(dec, lbs);
+  const reset = () => {
+    const without = <T,>(all: Record<string, T>) => { const n = { ...all }; delete n[k]; return n; };
+    setDrafts(without); setDecisions(without); setLookbacks(without); setInserted(without);
+    setEditing(false);
+    setLooking(null);
+  };
+  /** A sentence in the draft reopens the evidence behind it: the look back if there was one. */
+  const jump = (id: number) => { if (lbs[id]?.verdict && rows.some((r) => r.id === id && r.current)) { setSelected(id); setLooking(id); } else { setLooking(null); select(id); } };
+  const lookRow = looking != null ? rows.find((r) => r.id === looking && r.current) ?? null : null;
+  const lookLb = lookRow ? lbs[lookRow.id] ?? emptyLookback() : null;
+  const lookSentence = lookRow && lookLb?.verdict ? sentenceFor(lookRow, FROM_VERDICT[lookLb.verdict], ctx, lookLb, earlier) : null;
 
   const lesions3d = useMemo<Lesion3D[]>(() => rows.map((r) => {
     const e = r.current ?? r.prior!;
@@ -165,6 +199,10 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
         </div>
       </header>
 
+      {lookRow && lookLb ? (
+        <LookBack key={`${k}-${lookRow.id}`} c={c} row={lookRow} ctx={ctx} currentTp={currentTp} value={lookLb} onChange={(lb) => setLookback(lookRow.id, lb)}
+          sentence={lookSentence} inDraft={Boolean(lookSentence && text.includes(lookSentence))} onUse={add} onClose={() => { setLooking(null); }} />
+      ) : (
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_390px] lg:grid-rows-[auto_minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="glass col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-1.5">
           <div className="seg" role="group" aria-label="Sequence">
@@ -189,7 +227,7 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
         {well("current")}
 
         <aside className="glass col-span-2 flex min-h-[360px] flex-col lg:col-span-1 lg:col-start-3 lg:row-span-3 lg:row-start-1" aria-label="Lesion ledger">
-          <Ledger c={c} rows={rows} ctx={ctx} prior={pair.prior} current={pair.current} selected={selected} decisions={dec} onSelect={select} onDecide={decide} />
+          <Ledger c={c} rows={rows} ctx={ctx} prior={pair.prior} current={pair.current} selected={selected} decisions={dec} onSelect={select} onDecide={decide} onLookBack={earlier ? (id) => { setSelected(id); setLooking(id); } : undefined} />
         </aside>
 
         <section className="glass relative col-span-2 min-h-[280px] overflow-hidden lg:col-span-1" aria-label="3D view">
@@ -199,10 +237,11 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
         </section>
 
         <section className="glass col-span-2 min-h-[280px] lg:col-span-1" aria-label="Draft impression">
-          <Draft text={text} illustrative={text === start && Boolean(start)} editing={editing} checks={checks} openCount={openItems.length} canAdd={canAdd} aiNote={aiNote}
-            onEdit={setEditing} onChange={(t) => setDrafts((all) => ({ ...all, [k]: t }))} onReview={review} onAdd={add} onReset={reset} onJump={select} />
+          <Draft text={text} inserted={mine} illustrative={text === start && Boolean(start)} editing={editing} checks={checks} openCount={openItems.length} canAdd={canAdd} aiNote={aiNote}
+            onEdit={setEditing} onChange={(t) => setDrafts((all) => ({ ...all, [k]: t }))} onReview={review} onAdd={add} onReset={reset} onJump={jump} />
         </section>
       </div>
+      )}
       <p className="px-1 text-[11.5px] text-ink-3">
         Research prototype, not a medical device. Scans and outlines: UCSD-BMETS-Longitudinal (The Cancer Imaging Archive, CC BY 4.0).
       </p>

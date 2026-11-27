@@ -1,6 +1,6 @@
 "use client";
 
-import { Check as CheckIcon, CircleAlert, CornerDownRight, Pencil, RotateCcw, Zap } from "lucide-react";
+import { Check as CheckIcon, CircleAlert, CornerDownRight, History, Pencil, RotateCcw, Zap } from "lucide-react";
 import type { Case } from "@/lib/domain/types";
 import { cautions, fmtMl, fmtMm, scanNo, type Context, type Row } from "@/lib/domain/ledger";
 import { sentences, type Check, type Coverage, type Decision } from "@/lib/domain/draft";
@@ -62,11 +62,11 @@ function Spark({ row, c, prior, current }: { row: Row; c: Case; prior: string; c
   );
 }
 
-const DECISION_WORD: Record<Decision, string> = { confirmed: "Confirmed by reader", uncertain: "Marked uncertain", same_as_prior: "Reader: not new", not_a_lesion: "Reader: not a lesion" };
+const DECISION_WORD: Record<Decision, string> = { confirmed: "Confirmed by reader", uncertain: "Marked uncertain", seen_before: "Reader: visible on an earlier scan", same_as_prior: "Reader: not new", not_a_lesion: "Reader: not a lesion" };
 
-export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSelect, onDecide }: {
+export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSelect, onDecide, onLookBack }: {
   c: Case; rows: Row[]; ctx: Context; prior: string; current: string; selected: number | null;
-  decisions: Record<number, Decision>; onSelect: (id: number) => void; onDecide: (id: number, d: Decision | null) => void;
+  decisions: Record<number, Decision>; onSelect: (id: number) => void; onDecide: (id: number, d: Decision | null) => void; onLookBack?: (id: number) => void;
 }) {
   const groups: { title: string; rows: Row[] }[] = [
     { title: "Needs a line in the report", rows: rows.filter((r) => r.needsAccount) },
@@ -112,6 +112,9 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSe
                         {notes.map((n) => (
                           <p key={n} className="mt-1.5 flex gap-1.5 text-[12.5px] leading-snug text-ink"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />{n}</p>
                         ))}
+                        {onLookBack && r.current && (r.change === "new" || r.change === "reappeared") ? (
+                          <button className="btn mt-2.5 h-8 w-full justify-start" onClick={() => onLookBack(r.id)}><History size={14} aria-hidden />Look back: when did it first show?</button>
+                        ) : null}
                         {r.needsAccount ? (
                           <div className="mt-2.5">
                             {d ? (
@@ -154,11 +157,23 @@ const COVER: Record<Coverage, { word: string; cls: string }> = {
   set_aside: { word: "Set aside by the reader", cls: "text-ink-3" },
 };
 
-export function Draft({ text, illustrative, editing, checks, openCount, canAdd, aiNote, onEdit, onChange, onReview, onAdd, onReset, onJump }: {
-  text: string; illustrative: boolean; editing: boolean; checks: Check[]; openCount: number; canAdd: boolean; aiNote: string;
+export function Draft({ text, inserted, illustrative, editing, checks, openCount, canAdd, aiNote, onEdit, onChange, onReview, onAdd, onReset, onJump }: {
+  text: string; inserted: Record<number, string>; illustrative: boolean; editing: boolean; checks: Check[]; openCount: number; canAdd: boolean; aiNote: string;
   onEdit: (on: boolean) => void; onChange: (t: string) => void; onReview: () => void; onAdd: () => void; onReset: () => void; onJump: (id: number) => void;
 }) {
-  const parts = sentences(text);
+  // A finding this tool wrote is one unit, even when it runs to two sentences: the whole
+  // of it links back to its lesion. Everything else is split into sentences.
+  const parts: { text: string; lesion: number | null }[] = [];
+  const found = Object.entries(inserted).map(([id, s]) => ({ id: Number(id), s, at: text.indexOf(s) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+  let pos = 0;
+  const plain = (chunk: string) => { for (const x of sentences(chunk)) parts.push({ text: x.text, lesion: x.lesions[0] ?? null }); };
+  for (const f of found) {
+    if (f.at < pos) continue;
+    plain(text.slice(pos, f.at));
+    parts.push({ text: f.s, lesion: f.id });
+    pos = f.at + f.s.length;
+  }
+  plain(text.slice(pos));
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-4 pb-1.5 pt-3.5">
@@ -175,8 +190,8 @@ export function Draft({ text, illustrative, editing, checks, openCount, canAdd, 
         ) : (
           <p className="text-[15px] leading-relaxed">
             {parts.length ? parts.map((s, i) =>
-              s.lesions.length ? (
-                <button key={i} onClick={() => onJump(s.lesions[0])} className="mr-1 rounded-md bg-ice/10 px-1 text-left text-ice-ink ring-1 ring-ice/30 hover:bg-ice/20" title="Show this lesion on both scans">{s.text}</button>
+              s.lesion != null ? (
+                <button key={i} onClick={() => onJump(s.lesion!)} className="mr-1 rounded-md bg-ice/10 px-1 text-left text-ice-ink ring-1 ring-ice/30 hover:bg-ice/20" title="Show this lesion on both scans">{s.text}</button>
               ) : (
                 <span key={i} className="mr-1">{s.text}</span>
               ),

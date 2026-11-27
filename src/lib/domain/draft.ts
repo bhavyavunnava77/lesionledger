@@ -1,4 +1,5 @@
 import { fmtMm, type Context, type Row } from "./ledger";
+import { earliestMark, type Lookback } from "./lookback";
 
 // The sign-off check: does the draft impression account for every lesion that is new,
 // has reappeared or has grown? Rules only, so it works with no model and no network.
@@ -7,7 +8,9 @@ import { fmtMm, type Context, type Row } from "./ledger";
 // speaks of new or growing lesions without naming this one. Otherwise "unaddressed".
 // A draft that denies new lesions while the reader has confirmed one "contradicts".
 
-export type Decision = "confirmed" | "uncertain" | "same_as_prior" | "not_a_lesion";
+// "seen_before": the reader found the lesion on an earlier scan (see lookback.ts). It is
+// not new, but it still needs a line in the report.
+export type Decision = "confirmed" | "uncertain" | "seen_before" | "same_as_prior" | "not_a_lesion";
 export type Coverage = "linked" | "general" | "unaddressed" | "contradicts" | "set_aside";
 
 export type Sentence = { text: string; start: number; end: number; lesions: number[] };
@@ -56,35 +59,60 @@ export function check(draft: string, rows: Row[], decisions: Record<number, Deci
 
 export const open = (checks: Check[]) => checks.filter((k) => k.coverage === "unaddressed" || k.coverage === "contradicts");
 
-/** A plain sentence for one reader-reviewed lesion, built only from ledger values. */
-export function sentenceFor(row: Row, decision: Decision, ctx: Context): string | null {
+/** A plain sentence for one reader-reviewed lesion, built only from ledger values and the reader's own marks. */
+export function sentenceFor(row: Row, decision: Decision, ctx: Context, lb?: Lookback | null, earlier = 1): string | null {
   if (decision === "same_as_prior" || decision === "not_a_lesion" || !row.current) return null;
   const e = row.current;
   const where = e.side === "midline" ? "near the midline" : `on the ${e.side}`;
   const ref = `(${row.label}, image ${e.axial_slice + 1})`;
   const kind = e.enhancing_ml > 0 ? "enhancing focus" : "focus";
-  const field = ctx.fieldChange && ctx.fieldChange.to > ctx.fieldChange.from && row.small ? ` Field strength changed from ${ctx.fieldChange.from} T to ${ctx.fieldChange.to} T, which may account for its visibility.` : "";
+  const stronger = ctx.fieldChange && ctx.fieldChange.to > ctx.fieldChange.from ? ctx.fieldChange : null;
+  const field = stronger && row.small ? ` Field strength changed from ${stronger.from} T to ${stronger.to} T, which may account for its visibility.` : "";
   if (row.change === "larger") return `Lesion ${where} increased from ${fmtMm(row.prior!.diameter_mm)} to ${fmtMm(e.diameter_mm)} ${ref}.`;
+  // After a look back, the reader's verdict on timing sets the wording.
+  if (lb?.verdict === "prior_correlate") {
+    const tp = earliestMark(lb);
+    if (tp) return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, visible in retrospect on scan ${Number(tp)} (image ${lb.marks[tp][2] + 1}).`;
+  }
+  if (lb?.verdict === "no_correlate") return `New ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, with no correlate on ${earlier === 1 ? "the earlier examination" : `the ${earlier} earlier examinations`}.${field}`;
+  if (lb?.verdict === "limited") return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}. Comparison with the earlier ${earlier === 1 ? "examination" : "examinations"} is limited${stronger ? ` by the change from ${stronger.from} T to ${stronger.to} T` : ""}, so whether it is new cannot be determined.`;
+  if (decision === "seen_before") return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, visible in retrospect on an earlier examination.`;
   if (decision === "uncertain") return `Indeterminate ${fmtMm(e.diameter_mm)} ${kind} ${where}, not clearly present on the prior examination ${ref}.${field}`;
   if (row.change === "reappeared") return `${fmtMm(e.diameter_mm)} ${kind} ${where}, not seen on the prior examination but present earlier ${ref}.`;
   return `New ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}.${field}`;
 }
 
-/** The draft with a sentence added for each reviewed lesion it does not yet name. */
-export function revise(draft: string, rows: Row[], decisions: Record<number, Decision>, ctx: Context): { text: string; added: number[] } {
-  const named = claims(draft).named;
+export type ReviseOptions = {
+  lookbacks?: Record<number, Lookback>;
+  /** Sentences this tool put in the draft earlier, by lesion; they are rewritten from the current decisions. */
+  inserted?: Record<number, string>;
+  /** How many scans came before the current one. */
+  earlier?: number;
+};
+
+/**
+ * The draft brought in line with the reader's decisions: a sentence for each reviewed
+ * lesion it does not yet name. Sentences added before are taken out and written again,
+ * so when the reader changes their mind the report changes with them.
+ */
+export function revise(draft: string, rows: Row[], decisions: Record<number, Decision>, ctx: Context, opts: ReviseOptions = {}): { text: string; added: number[]; inserted: Record<number, string> } {
+  let text = draft;
+  for (const old of Object.values(opts.inserted ?? {})) if (text.includes(old)) text = text.replace(old, " ");
+  text = text.replace(/[ \t]{2,}/g, " ").trim();
+  const named = claims(text).named;
   const added: number[] = [];
-  const extra: string[] = [];
+  const inserted: Record<number, string> = {};
   for (const row of rows.filter((r) => r.needsAccount)) {
     const d = decisions[row.id];
     if (!d || named.has(row.id)) continue;
-    const s = sentenceFor(row, d, ctx);
-    if (s) { extra.push(s); added.push(row.id); }
+    const s = sentenceFor(row, d, ctx, opts.lookbacks?.[row.id], opts.earlier ?? 1);
+    if (s) { inserted[row.id] = s; added.push(row.id); }
   }
-  if (!extra.length) return { text: draft, added };
-  // A draft that denied new lesions cannot stand beside a confirmed one.
-  const kept = sentences(draft).filter((s) => !(NEG.test(s.text) && added.length)).map((s) => s.text);
-  return { text: [...kept, ...extra].join(" "), added };
+  if (!added.length) return { text, added, inserted };
+  // A draft that denied new lesions cannot stand beside one the reader has confirmed as new.
+  const confirmedNew = added.some((id) => decisions[id] === "confirmed" && rows.some((r) => r.id === id && r.change !== "larger"));
+  const kept = sentences(text).filter((s) => !(confirmedNew && NEG.test(s.text))).map((s) => s.text);
+  return { text: [...kept, ...added.map((id) => inserted[id])].join(" "), added, inserted };
 }
 
 /** Every number in a text must be one the ledger gave (guards model-written wording). */

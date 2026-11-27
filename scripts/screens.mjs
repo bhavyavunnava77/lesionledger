@@ -20,6 +20,20 @@ await page.getByRole("button", { name: "Confirm", exact: true }).click();
 await page.getByRole("button", { name: "Add reviewed findings" }).click();
 await shot("workstation-draft-complete");
 
+await page.goto("http://localhost:3130/case/BMETS0232");
+await page.waitForTimeout(4000);
+await page.getByRole("button", { name: /Scan 4/ }).click();
+await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
+await page.getByRole("button", { name: /Look back/ }).click();
+await page.waitForTimeout(7000);
+const first = page.locator(".well").first();
+await first.locator("canvas").click({ position: { x: 258, y: 190 } });
+await first.getByRole("button", { name: "Mark the focus here" }).click();
+await page.getByRole("radio", { name: /Visible on an earlier scan/ }).click();
+await page.getByRole("button", { name: "Use in the draft" }).click();
+await page.getByRole("button", { name: "Reveal expert outlines" }).click();
+await shot("look-back");
+
 await page.goto("http://localhost:3130/tissue/YG_VNUGR99FHDRB");
 await shot("tissue");
 await browser.close();

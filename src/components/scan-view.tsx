@@ -10,7 +10,7 @@ import type { Vec3 } from "@/lib/domain/types";
 
 export type Lut = { R: number[]; G: number[]; B: number[]; A: number[]; I: number[]; labels: string[] };
 export type Overlay = "outline" | "fill" | "off";
-export type ScanHandle = { focus: (vox: Vec3, zoom?: number) => void; reset: () => void; nv: () => Niivue | null };
+export type ScanHandle = { focus: (vox: Vec3, zoom?: number) => void; reset: () => void; where: () => Vec3 | null; nv: () => Niivue | null };
 
 type Props = {
   image: string;
@@ -22,16 +22,17 @@ type Props = {
   view?: "axial" | "multiplanar";
   onReady?: (nv: Niivue) => void;
   onSlice?: (index: number, total: number) => void;
+  onLocation?: (vox: Vec3) => void; // the crosshair's voxel, whenever it moves
   className?: string;
 };
 
-export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", onReady, onSlice, className }, ref) {
+export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", onReady, onSlice, onLocation, className }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const nvRef = useRef<Niivue | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const loaded = useRef("");
-  const latest = useRef({ lut, overlay, onReady, onSlice });
-  latest.current = { lut, overlay, onReady, onSlice };
+  const latest = useRef({ lut, overlay, onReady, onSlice, onLocation });
+  latest.current = { lut, overlay, onReady, onSlice, onLocation };
 
   const paint = () => {
     const nv = nvRef.current;
@@ -45,6 +46,12 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
 
   useImperativeHandle(ref, () => ({
     nv: () => nvRef.current,
+    where: () => {
+      const nv = nvRef.current;
+      if (!nv || !nv.volumes.length) return null;
+      const v = nv.frac2vox(nv.scene.crosshairPos);
+      return [Math.round(v[0]), Math.round(v[1]), Math.round(v[2])];
+    },
     focus: (vox, zoom = 1) => {
       const nv = nvRef.current;
       if (!nv || !nv.volumes.length) return;
@@ -118,6 +125,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         const d = data as { vox?: number[] };
         const dims = nv.volumes[0]?.dims;
         if (d.vox && dims) latest.current.onSlice?.(Math.round(d.vox[2]) + 1, dims[3]);
+        if (d.vox) latest.current.onLocation?.([Math.round(d.vox[0]), Math.round(d.vox[1]), Math.round(d.vox[2])]);
       };
       nvRef.current = nv;
       loaded.current = "";
