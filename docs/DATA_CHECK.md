@@ -1,0 +1,58 @@
+# UCSD-BMETS-Longitudinal: data check (26 Nov 2026)
+
+Source: https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal/ (DOI 10.7937/5ejb-9g94), version 1, updated 2026-10-05. All parts **CC BY 4.0**; citation required (Correia de Verdier et al., 2026).
+
+## What the collection is
+- 300 adults with intracranial metastases, 1,065 MRI timepoints (2016 to 2023), NIfTI only (`BMETSXXXX_YY-<seq>.nii.gz`).
+- Every timepoint has t1n, t1c, t2, t2f; most also T1c FSE, DWI/ADC, SWAN/GRE, ASL.
+- Skull-stripped (HD-BET); **every series registered (affine) to the first timepoint's t1c**, in the patient's native space.
+- Masks `BMETSXXXX_YY-seg.nii.gz`, BraTS labels: 1 non-enhancing core, 2 surrounding FLAIR hyperintensity, 3 enhancing, 4 resection cavity; nnU-Net pre-segmentation corrected in ITK-SNAP, approved by a board-certified neuroradiologist. One mask per timepoint (no per-lesion IDs; lesions must be split by connected components).
+- Images: one 163 GB IBM Aspera package. Tables: direct links (downloaded here, `data/tcia_meta/`).
+
+## What the tables show (computed from the downloaded TSVs)
+- Timepoints per patient: 4 for 214 patients, 3 for 37, 2 for 49.
+- Primary: lung 113 (+1 GI + lung), breast 78, other 34, melanoma 27, GI 22, renal 17, prostate 7.
+- 17 patients include a normal MRI before diagnosis; 59 had resection before the first MRI.
+- Radiation between scans: 1st→2nd 127 of 300; 2nd→3rd 94 of 240; 3rd→4th 26 of 208.
+- Interval 1st→2nd MRI: median 1.2 months (10th–90th percentile 0 to 3.6).
+- Scanner: 3 T 635 timepoints, 1.5 T 430. Of 765 consecutive pairs, **295 change field strength (178 go 1.5 T → 3 T)** and 374 change scanner model. A small "new" focus after a 1.5 T → 3 T change may reflect better detection, not a new lesion; the tool should say so.
+
+## Not in the tables
+- Lesion counts, which pairs contain a new lesion, and per-patient folder sizes. These need the masks.
+- Average size is about 153 MB per timepoint (163 GB / 1,066), so roughly 0.6 GB for a four-timepoint patient.
+- No radiology reports: any draft impression in a demo is written by the team and must be labelled illustrative.
+
+## Five patients downloaded (26 Nov 2026, with the team lead's OK)
+Masks, contrast T1 and FLAIR for every timepoint of BMETS0232 (melanoma), BMETS0224 (lung), BMETS0245 (lung), BMETS0105 (breast), BMETS0099 (breast): 60 files, 161 MB, in `data/raw/cases/` (fetched with IBM's `ascli` from the public Faspex link; tools in `.tools/`, transfer SDK in `~/.aspera/sdk`).
+
+`scripts/ledger.py` splits each mask into lesions (labels 1+3, 26-connected), matches consecutive timepoints (overlap after 3 mm dilation; within 10 mm = uncertain), writes `results/ledger.json`. `scripts/preview.py` renders prior/current contrast-T1 pairs (`results/previews/`, zoomed crops `*_zoom.png`) and checks whether a "new" lesion was present on an earlier scan. All timepoints of each patient share one grid, as documented.
+
+| Patient | Field strength | What the masks show |
+|---|---|---|
+| BMETS0105 (breast) | 1.5 → 3 → 3 → 3 T | tp1: 16 lesions, 23.6 mL; tp2: 0.07 mL (large lesion gone, resection-cavity label appears, so likely resected though the sheet records resection only before tp1) **plus 2 tiny new foci (3–4 mm) after the 1.5 → 3 T switch**; tp2→3: several new foci, one clearly visible enhancing focus (~5 mm, both 3 T) |
+| BMETS0232 (melanoma) | all 1.5 T | tp1→2: **clear new enhancing lesion ~10 mm**, 98 mm from the only prior lesion (radiotherapy in between); tp3→4: a focus "new" against tp3 but present on tp1–2 (reappeared, not new) |
+| BMETS0099 (breast) | all 3 T | tp2→3: tiny (~2 mm) new focus, not seen at tp4: ambiguous |
+| BMETS0224 (lung) | all 3 T | two stable lesions tp1–3, then growth at tp4 (0.49 → 2.19 mL) |
+| BMETS0245 (lung) | 1.5 → 1.5 → 3 → 3 T | burden falls to zero by tp3 (complete response on the masks) |
+
+Caveats: lesions are from the supplied expert masks, not detected by our code; ages are given to 0.1 year, so intervals are approximate; the matcher takes about 4 minutes for five patients (unoptimised; fine for precomputing).
+
+## Yale Brain-Mets-Lung-MRI-Path-Segs (pathology link), checked 26 Nov 2026
+TCIA https://www.cancerimagingarchive.net/collection/brain-mets-lung-mri-path-segs/ (DOI 10.7937/k0sm-y874), all parts CC BY 4.0; paper Sci Data 2026;13:40 (article CC BY-NC-ND). 103 patients, 111 resections; pre-op T1CE + FLAIR (NIfTI), core and whole-tumour masks, one H&E slide per resection (SVS, 20x), clinical sheet. MRI+masks 622 MB, slides 18.6 GB (both Aspera), sheet 367 KB (downloaded to `data/yale_meta/`). TCIA labels the MRI part "BraTS 2023 Challenge", so segmentation models trained on BraTS-METS may have seen these scans.
+
+From the sheet: subtypes Adenocarcinoma/LUAD 79, SCLC 12, other NSCLC 20; 48 resections with a single lesion at diagnosis. 17 single-lesion cases have thin (≤1.5 mm) T1CE, FLAIR and a 1.5–5 cm lesion (e.g. YG_0PGQQ6USQ9JB, YG_VNUGR99FHDRB, YG_L0WV7DL4DNW0). The paper's example YG_0CBM148C1MFN is SCLC, 1.2 cm, right parietal, but 2 lesions at diagnosis (slide maps to the right parietal one by the location label).
+
+Eight patients had two resections; **most second resections are at a different site** (e.g. right frontal → right cerebellum), so they are not the same lesion over time. Closest same-site pair: YG_PFJCP49KY2YS (left superior frontal gyrus 3.0 cm, 1.5 T thin T1CE, age 55 → left frontal 3.9 cm, 3 T thin T1CE, age 57). Each MRI is pre-operative and not registered to the other.
+
+### Five Yale resections downloaded (26 Nov 2026, with the team lead's OK)
+`data/raw/yale/mri/` (T1CE, FLAIR, core and whole-tumour masks) and `data/raw/yale/wsi/` (H&E SVS), 1.3 GB in all, fetched with `ascli` from the TCIA public Faspex links.
+
+| Accession | Patient | Lesion (sheet) | Core mask | Slide (level 0) |
+|---|---|---|---|---|
+| YG_VNUGR99FHDRB | YG_5FDHH1V8CXIN | adenocarcinoma, right frontal, 3.4 cm | 1 component, 18.8 mL | 35,419 × 38,845 px |
+| YG_L0WV7DL4DNW0 | YG_KXAQ4834P657 | adenocarcinoma, right occipital, 2.4 cm | 1 component, 8.0 mL | 44,224 × 46,205 px |
+| YG_0PGQQ6USQ9JB | YG_XNF8USP7AAFH | adenocarcinoma, right parietal, 2.3 cm | 1 component, 2.8 mL | 42,011 × 48,050 px |
+| YG_D79WDV6LM56N | YG_PFJCP49KY2YS | adenocarcinoma, left superior frontal gyrus, 3.0 cm (1st resection) | 1 component, 16.4 mL | 39,775 × 62,808 px |
+| YG_EBD55KZ1V8NM | YG_PFJCP49KY2YS | adenocarcinoma, left frontal, 3.9 cm (2nd resection, ~2 years later) | 1 component, 18.9 mL | 35,416 × 42,537 px |
+
+All masks share the T1CE grid. Slides are Aperio pyramids at 20x (0.525 µm/pixel) with reduced levels (1/4, 1/16), a thumbnail and small associated images. **When rendering, use only the tissue pyramid levels; never display associated label or macro images**, which can carry slide labels.

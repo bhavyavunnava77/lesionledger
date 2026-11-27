@@ -1,0 +1,63 @@
+import { expect, test } from "@playwright/test";
+
+// The stage flow, acted out on the real public cases. Needs webdata/ (see docs/DATA_CHECK.md).
+
+test("the worklist opens on the question and lists the cases", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /which lesion tells a different story/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /BMETS0105/ })).toBeVisible();
+  await expect(page.getByText(/1 new/)).toBeVisible();
+});
+
+test("a correct overall impression misses one new focus; the reader confirms it and the draft is complete", async ({ page }) => {
+  await page.goto("/case/BMETS0105");
+  const status = page.getByRole("status").filter({ hasText: /draft/i });
+  await expect(status).toHaveText("1 change not in the draft");
+  await page.getByRole("button", { name: /Review unaddressed changes \(1\)/ }).click();
+  await expect(page.getByText(/Scanner changed from 1\.5 T to 3 T\. A focus this small may be newly visible/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("Confirmed by reader")).toBeVisible();
+  await page.getByRole("button", { name: "Add reviewed findings" }).click();
+  await expect(status).toHaveText("Draft accounts for every change");
+  await expect(page.getByRole("button", { name: /New 3\.8 mm enhancing focus on the right \(L17, image \d+\)\./ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Every change is in the draft" })).toBeDisabled();
+});
+
+test("marking a lesion as not new sets it aside without changing the draft", async ({ page }) => {
+  await page.goto("/case/BMETS0105");
+  await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
+  await page.getByRole("button", { name: "Not new" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /draft/i })).toHaveText("Draft accounts for every change");
+  await expect(page.getByText("Set aside by the reader")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add reviewed findings" })).toBeDisabled();
+});
+
+test("a clearly new 11 mm lesion is found on the melanoma case", async ({ page }) => {
+  await page.goto("/case/BMETS0232");
+  await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
+  await expect(page.getByText(/absent to 11 mm, left/)).toBeVisible();
+  await expect(page.getByText(/Radiation was given between these scans/)).toBeVisible();
+});
+
+test("the tissue page shows the resected lesion with its own slide and records", async ({ page }) => {
+  await page.goto("/tissue/YG_VNUGR99FHDRB");
+  await expect(page.getByRole("heading", { name: "Adenocarcinoma" })).toBeVisible();
+  await expect(page.getByText(/A different patient from the follow-up cases/)).toBeVisible();
+  await expect(page.locator(".openseadragon-canvas").first()).toBeVisible();
+});
+
+test("the data route serves only display files from inside webdata", async ({ request }) => {
+  expect((await request.get("/data/yale/YG_VNUGR99FHDRB/slide.dzi")).status()).toBe(200);
+  expect((await request.get("/data/ucsd/BMETS0105/case.json")).status()).toBe(200);
+  expect((await request.get("/data/yale/YG_VNUGR99FHDRB/slide_w.txt")).status()).toBe(404); // type not served
+  expect([400, 404]).toContain((await request.get("/data/..%2F..%2Fpackage.json")).status()); // refused before or by the route
+  expect((await request.get("/data/ucsd/BMETS0105/.hidden.json")).status()).toBe(404);
+});
+
+test("no page scrolls sideways", async ({ page }) => {
+  for (const url of ["/", "/case/BMETS0105", "/tissue/YG_VNUGR99FHDRB"]) {
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), url).toBe(true);
+  }
+});

@@ -1,0 +1,201 @@
+"use client";
+
+import { useCallback, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { Niivue } from "@niivue/niivue";
+import { Microscope, ZoomIn } from "lucide-react";
+import type { Case, CaseIndex } from "@/lib/domain/types";
+import { compare, context, scanNo } from "@/lib/domain/ledger";
+import { check, open, revise, type Decision } from "@/lib/domain/draft";
+import { draftFor } from "@/lib/domain/drafts";
+import { ScanView, type Lut, type Overlay, type ScanHandle } from "./scan-view";
+import { Draft, Ledger, Timeline } from "./panels";
+import { CHANGE, rgb } from "./status";
+import { Mark } from "./mark";
+import type { Lesion3D } from "./brain3d";
+
+const Brain3D = dynamic(() => import("./brain3d"), { ssr: false, loading: () => <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div> });
+
+type Pair = { prior: string; current: string };
+const keyOf = (p: Pair) => `${p.prior}-${p.current}`;
+
+/** Open on the first pair of scans that has a draft to check. */
+function firstPair(c: Case): Pair {
+  for (let i = 1; i < c.scans.length; i++) if (draftFor(c.id, c.scans[i - 1].tp, c.scans[i].tp)) return { prior: c.scans[i - 1].tp, current: c.scans[i].tp };
+  return { prior: c.scans[0].tp, current: c.scans[1].tp };
+}
+
+export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"]; ai: { provider: string } }) {
+  const router = useRouter();
+  const [pair, setPair] = useState<Pair>(() => firstPair(c));
+  const priorTp = pair.prior, currentTp = pair.current;
+  const [selected, setSelected] = useState<number | null>(null);
+  const [seq, setSeq] = useState<"t1c" | "t2f">("t1c");
+  const [overlay, setOverlay] = useState<Overlay>("outline");
+  const [zoom, setZoom] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [decisions, setDecisions] = useState<Record<string, Record<number, Decision>>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [slice, setSlice] = useState<{ i: number; n: number } | null>(null);
+
+  const k = keyOf(pair);
+  const start = draftFor(c.id, pair.prior, pair.current);
+  const text = drafts[k] ?? start;
+  const dec = useMemo(() => decisions[k] ?? {}, [decisions, k]);
+  const rows = useMemo(() => compare(c, priorTp, currentTp), [c, priorTp, currentTp]);
+  const ctx = useMemo(() => context(c, priorTp, currentTp), [c, priorTp, currentTp]);
+  const checks = useMemo(() => check(text, rows, dec), [text, rows, dec]);
+  const openItems = open(checks);
+  const canAdd = useMemo(() => revise(text, rows, dec, ctx).added.length > 0, [text, rows, dec, ctx]);
+
+  // Colour every lesion by what it did between the two scans; dim the rest when one is chosen.
+  const lut = useMemo<Lut>(() => {
+    const n = Math.max(0, ...c.tracks.map((t) => t.id));
+    const out: Lut = { R: [0], G: [0], B: [0], A: [0], I: [0], labels: [""] };
+    for (let id = 1; id <= n; id++) {
+      const row = rows.find((r) => r.id === id);
+      const [r, g, b] = rgb(row ? CHANGE[row.change].hex : CHANGE.stable.hex);
+      out.R.push(r); out.G.push(g); out.B.push(b); out.A.push(selected == null || selected === id ? 255 : 120); out.I.push(id); out.labels.push(`L${id}`);
+    }
+    return out;
+  }, [c, rows, selected]);
+
+  const priorRef = useRef<ScanHandle>(null), currentRef = useRef<ScanHandle>(null);
+  const nvs = useRef<{ prior?: Niivue; current?: Niivue }>({});
+  const link = () => {
+    const { prior, current } = nvs.current;
+    if (!prior || !current) return;
+    prior.broadcastTo(current, { "2d": true, "3d": false });
+    current.broadcastTo(prior, { "2d": true, "3d": false });
+  };
+
+  const focus = useCallback((id: number | null, z = zoom) => {
+    const row = rows.find((r) => r.id === id);
+    const e = row ? row.current ?? row.prior : null;
+    if (!e) return;
+    // The slice where the lesion is largest, which is also the image number the ledger gives.
+    for (const ref of [priorRef, currentRef]) ref.current?.focus([e.centroid_vox[0], e.centroid_vox[1], e.axial_slice], z ? 2.2 : 1);
+  }, [rows, zoom]);
+
+  const select = (id: number) => { setSelected(id); focus(id); };
+  const choose = (p: Pair) => { setPair(p); setSelected(null); setEditing(false); };
+
+  const review = () => {
+    if (!openItems.length) return;
+    const at = openItems.findIndex((x) => x.row.id === selected);
+    select(openItems[(at + 1) % openItems.length].row.id);
+  };
+  const decide = (id: number, d: Decision | null) =>
+    setDecisions((all) => {
+      const mine = { ...(all[k] ?? {}) };
+      if (d) mine[id] = d; else delete mine[id];
+      return { ...all, [k]: mine };
+    });
+  const add = () => setDrafts((all) => ({ ...all, [k]: revise(text, rows, dec, ctx).text }));
+  const reset = () => {
+    setDrafts((all) => { const n = { ...all }; delete n[k]; return n; });
+    setDecisions((all) => { const n = { ...all }; delete n[k]; return n; });
+    setEditing(false);
+  };
+
+  const lesions3d = useMemo<Lesion3D[]>(() => rows.map((r) => {
+    const e = r.current ?? r.prior!;
+    return { id: r.id, mesh: `t${r.id}_${r.current ? currentTp : priorTp}`, color: CHANGE[r.change].hex, ghost: !r.current, centre: e.centroid_mm, radius: e.diameter_mm / 2 };
+  }), [rows, priorTp, currentTp]);
+  const selRow = rows.find((r) => r.id === selected) ?? null;
+  const slab = selRow ? (selRow.current ?? selRow.prior!).centroid_mm[2] : null;
+
+  const base = `/data/ucsd/${c.id}`;
+  const well = (role: "prior" | "current") => {
+    const tp = pair[role], meta = role === "prior" ? ctx.prior : ctx.current;
+    return (
+      <div className="well relative min-h-[190px] sm:min-h-[240px]">
+        <ScanView
+          ref={role === "prior" ? priorRef : currentRef}
+          image={`${base}/${tp}_${seq}.nii.gz`}
+          labels={`${base}/${tp}_lesions.nii.gz`}
+          window={seq === "t1c" ? meta.window_t1c : meta.window_t2f}
+          lut={lut}
+          overlay={overlay}
+          onReady={(nv) => { nvs.current[role] = nv; link(); if (selected != null) focus(selected); }}
+          onSlice={role === "current" ? (i, n) => setSlice({ i, n }) : undefined}
+        />
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-2.5 text-[12px]">
+          <p className="rounded-md bg-black/55 px-1.5 py-0.5 backdrop-blur"><span className="font-semibold text-ink">{role === "prior" ? "Prior" : "Current"}</span> <span className="tnum text-ink-2">scan {scanNo(tp)}</span></p>
+          <p className="tnum rounded-md bg-black/55 px-1.5 py-0.5 text-ink-2 backdrop-blur">{meta.field_strength_t ? `${meta.field_strength_t} T` : ""} {meta.months_from_first ? `month ${meta.months_from_first}` : "first scan"}</p>
+        </div>
+        {role === "current" && slice ? <p className="tnum pointer-events-none absolute bottom-2.5 right-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] text-ink-2 backdrop-blur">Image {slice.i} of {slice.n}</p> : null}
+      </div>
+    );
+  };
+
+  const aiNote = ai.provider === "none"
+    ? "Added sentences come from a fixed template using ledger values only. Claude is not connected on this computer."
+    : "Added sentences come from a fixed template using ledger values only.";
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2.5 p-2.5 lg:h-dvh">
+      <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
+        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
+          Case
+          <select value={c.id} onChange={(e) => router.push(`/case/${e.target.value}`)} className="h-8 rounded-lg bg-black/40 px-2 text-[13px] text-ink ring-1 ring-edge">
+            {cases.map((x) => <option key={x.id} value={x.id}>{x.id} ({x.primary.toLowerCase()})</option>)}
+          </select>
+        </label>
+        <Timeline c={c} prior={pair.prior} current={pair.current} onPick={(prior, current) => choose({ prior, current })} />
+        <button className="btn btn-quiet h-8 px-2 text-[12.5px]" aria-pressed={pair.prior === c.scans[0].tp} onClick={() => choose({ prior: c.scans[0].tp, current: pair.current === c.scans[0].tp ? c.scans[1].tp : pair.current })} title="Compare the current scan with the first scan">Against first scan</button>
+        <div className="ml-auto flex items-center gap-3">
+          <Link href="/tissue" className="btn btn-quiet h-8 px-2 text-[12.5px]"><Microscope size={14} aria-hidden />Tissue cases</Link>
+          <p role="status" className={`rounded-lg px-2.5 py-1 text-[13px] font-semibold ring-1 ${openItems.length ? "bg-new/12 text-new ring-new/40" : "bg-smaller/10 text-smaller ring-smaller/35"}`}>
+            {openItems.length ? `${openItems.length} change${openItems.length === 1 ? "" : "s"} not in the draft` : "Draft accounts for every change"}
+          </p>
+        </div>
+      </header>
+
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_390px] lg:grid-rows-[auto_minmax(0,1.3fr)_minmax(0,1fr)]">
+        <div className="glass col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-1.5">
+          <div className="seg" role="group" aria-label="Sequence">
+            <button aria-pressed={seq === "t1c"} onClick={() => setSeq("t1c")}>T1 with contrast</button>
+            <button aria-pressed={seq === "t2f"} onClick={() => setSeq("t2f")}>FLAIR</button>
+          </div>
+          <div className="seg" role="group" aria-label="Lesion outlines">
+            <button aria-pressed={overlay === "outline"} onClick={() => setOverlay("outline")}>Outline</button>
+            <button aria-pressed={overlay === "fill"} onClick={() => setOverlay("fill")}>Fill</button>
+            <button aria-pressed={overlay === "off"} onClick={() => setOverlay("off")}>Hide</button>
+          </div>
+          <button className="btn h-[30px] px-2.5 text-[12.5px]" aria-pressed={zoom} onClick={() => { const z = !zoom; setZoom(z); if (selected != null) focus(selected, z); else for (const r of [priorRef, currentRef]) r.current?.reset(); }}>
+            <ZoomIn size={14} aria-hidden />{zoom ? "Zoom to lesion: on" : "Zoom to lesion: off"}
+          </button>
+          <span className="rounded-lg px-2 py-1 text-[12px] text-ink-3 ring-1 ring-edge" title="A published segmentation model will draw its own outline here once it has run on a GPU. Nothing is shown until then.">AI outline: not run yet</span>
+          <ul className="ml-auto hidden flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2 xl:flex" aria-label="Key">
+            {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((ch) => <li key={ch} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: CHANGE[ch].hex }} />{CHANGE[ch].word}</li>)}
+          </ul>
+        </div>
+
+        {well("prior")}
+        {well("current")}
+
+        <aside className="glass col-span-2 flex min-h-[360px] flex-col lg:col-span-1 lg:col-start-3 lg:row-span-3 lg:row-start-1" aria-label="Lesion ledger">
+          <Ledger c={c} rows={rows} ctx={ctx} prior={pair.prior} current={pair.current} selected={selected} decisions={dec} onSelect={select} onDecide={decide} />
+        </aside>
+
+        <section className="glass relative col-span-2 min-h-[280px] overflow-hidden lg:col-span-1" aria-label="3D view">
+          <Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={selected} onSelect={select} slab={slab} distance={400} spin />
+          <p className="pointer-events-none absolute left-3.5 top-3 text-[12.5px] text-ink-2"><span className="font-semibold text-ink">3D</span> current scan, lesions at true size; rings are markers</p>
+          <p className="pointer-events-none absolute bottom-3 left-3.5 text-[11.5px] text-ink-3">Drag to turn. Click a lesion to open it.</p>
+        </section>
+
+        <section className="glass col-span-2 min-h-[280px] lg:col-span-1" aria-label="Draft impression">
+          <Draft text={text} illustrative={text === start && Boolean(start)} editing={editing} checks={checks} openCount={openItems.length} canAdd={canAdd} aiNote={aiNote}
+            onEdit={setEditing} onChange={(t) => setDrafts((all) => ({ ...all, [k]: t }))} onReview={review} onAdd={add} onReset={reset} onJump={select} />
+        </section>
+      </div>
+      <p className="px-1 text-[11.5px] text-ink-3">
+        Research prototype, not a medical device. Scans and outlines: UCSD-BMETS-Longitudinal (The Cancer Imaging Archive, CC BY 4.0).
+      </p>
+    </div>
+  );
+}
