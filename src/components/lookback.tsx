@@ -8,6 +8,8 @@ import { fmtMm, scanNo, type Context, type Row } from "@/lib/domain/ledger";
 import { earlierScans, earliestMark, markDistanceMm, outlineFact, type Lookback, type Verdict } from "@/lib/domain/lookback";
 import { ScanView, type Lut, type ScanHandle } from "./scan-view";
 import { CHANGE, rgb } from "./status";
+import { SourceTag } from "./source-tag";
+import { expert, reader, sourceDetail, sourceLabel } from "@/lib/domain/sources";
 
 // Look back: the focus is marked on the current scan; the earlier scans open at the
 // same place with no outlines. The reader marks the earliest convincing evidence, or
@@ -125,16 +127,19 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
               {m && onMark[tp] ? <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-10 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-ice" /> : null}
               <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-1.5 p-2.5 text-[12px]">
                 {isCur ? (
-                  <p className="pointer-events-none flex items-center gap-1.5 rounded-md bg-black/60 px-1.5 py-0.5 backdrop-blur"><span className="inline-block size-2 rounded-full" style={{ background: hex }} /><span className="tnum font-semibold">{row.label}</span><span className="tnum text-ink-2">{fmtMm(e.diameter_mm)}, outlined</span></p>
+                  <>
+                    <p className="pointer-events-none flex items-center gap-1.5 rounded-md bg-black/60 px-1.5 py-0.5 backdrop-blur"><span className="inline-block size-2 rounded-full" style={{ background: hex }} /><span className="tnum font-semibold">{row.label}</span><span className="tnum text-ink-2">{fmtMm(e.diameter_mm)}</span></p>
+                    <SourceTag source={expert("UCSD")} onDark className="pointer-events-none" />
+                  </>
                 ) : m ? (
                   <>
-                    <button className="btn h-7 px-2 text-[12px]" onClick={() => goTo(tp, m)}><MapPin size={13} aria-hidden />Your mark, image {m[2] + 1}</button>
+                    <button className="btn h-7 px-2 text-[12px]" onClick={() => goTo(tp, m)} title={sourceDetail(reader(tp, m[2]))}><MapPin size={13} aria-hidden />{sourceLabel(reader(tp, m[2]))}</button>
                     <button className="btn btn-quiet h-7 px-2 text-[12px]" onClick={() => clear(tp)}>Clear</button>
                   </>
                 ) : (
                   <button className="btn h-7 px-2 text-[12px]" onClick={() => mark(tp)} title="Click the spot on this scan, then choose this"><MapPin size={13} aria-hidden />Mark the focus here</button>
                 )}
-                {!isCur && !value.revealed ? <span className="pointer-events-none ml-auto rounded-md bg-black/60 px-1.5 py-0.5 text-ink-3 backdrop-blur">Outlines hidden</span> : null}
+                {isCur ? null : value.revealed ? <SourceTag source={expert("UCSD")} onDark className="pointer-events-none ml-auto" /> : <span className="pointer-events-none ml-auto rounded-md bg-black/60 px-1.5 py-0.5 text-ink-3 backdrop-blur">Outlines hidden</span>}
               </div>
             </div>
           );
@@ -184,7 +189,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
 
         <div className="mt-4">
           <button className="btn" disabled={!value.verdict || value.revealed} onClick={() => onChange({ ...value, revealed: true })} title={value.verdict ? "" : "Give your reading first"}>
-            <Eye size={14} aria-hidden />{value.revealed ? "Expert outlines revealed" : "Reveal expert outlines"}
+            <Eye size={14} aria-hidden />{value.revealed ? "Expert annotations revealed" : "Reveal expert annotations"}
           </button>
           {!value.verdict ? <p className="mt-1.5 text-[12px] text-ink-3">Available after your reading, so the outlines cannot lead it.</p> : null}
           {value.revealed ? (

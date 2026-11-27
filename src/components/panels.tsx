@@ -5,6 +5,8 @@ import type { Case } from "@/lib/domain/types";
 import { cautions, fmtMl, fmtMm, scanNo, type Context, type Row } from "@/lib/domain/ledger";
 import { sentences, type Check, type Coverage, type Decision } from "@/lib/domain/draft";
 import { CHANGE, Glyph } from "./status";
+import { SourceTag } from "./source-tag";
+import { expert } from "@/lib/domain/sources";
 
 /* ---------- Scan timeline ---------- */
 
@@ -109,6 +111,7 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, onSe
                     {on ? (
                       <div className="mx-2 mb-2 mt-1 rounded-xl bg-black/30 px-3 py-2.5 ring-1 ring-edge">
                         <p className="tnum text-[12px] text-ink-2">Image {e.axial_slice + 1}, volume {fmtMl(e.volume_ml)}{r.current && r.prior ? ` (was ${fmtMl(r.prior.volume_ml)})` : ""}.</p>
+                        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">Measured on <SourceTag source={expert("UCSD")} /></p>
                         {notes.map((n) => (
                           <p key={n} className="mt-1.5 flex gap-1.5 text-[12.5px] leading-snug text-ink"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />{n}</p>
                         ))}

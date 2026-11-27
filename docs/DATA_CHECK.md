@@ -56,3 +56,13 @@ Eight patients had two resections; **most second resections are at a different s
 | YG_EBD55KZ1V8NM | YG_PFJCP49KY2YS | adenocarcinoma, left frontal, 3.9 cm (2nd resection, ~2 years later) | 1 component, 18.9 mL | 35,416 × 42,537 px |
 
 All masks share the T1CE grid. Slides are Aperio pyramids at 20x (0.525 µm/pixel) with reduced levels (1/4, 1/16), a thumbnail and small associated images. **When rendering, use only the tissue pyramid levels; never display associated label or macro images**, which can carry slide labels.
+
+## Annotation pattern: how often could looking further back be informative? (26 Nov 2026)
+`scripts/annotation_pattern.py` counts, over the built cases, lesions that are annotated on a current scan (third or later), have **no linked annotation on the scan just before**, and **do have one on an older scan**. Lesions are linked across scans by the 3 mm rule in `build_cases.py`.
+
+**Loaded subset only (the five UCSD patients in the app, chosen by hand): 1 of 8 eligible lesion comparisons, across 3 patients with an eligible comparison (5 patients loaded, all with four timepoints).** The one is BMETS0232 L1 on scan 4 (annotated on scans 1 and 2, not on scan 3).
+
+How to read it:
+- It is an annotation pattern. It does not show that a radiologist missed a lesion; a lesion can respond to treatment, stop being annotated and recur.
+- Five hand-picked patients are not a sample of the collection (BMETS0232 was kept partly because this pattern was noticed in it). The figure names the subset and must not be quoted as a rate for the dataset. The cohort figure needs the annotation files for all 300 patients (about 100 MB, masks only), not yet downloaded.
+- The link rule has not been validated against a reader; a cohort figure should be reported with its sensitivity to the link distance.

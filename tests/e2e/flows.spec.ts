@@ -13,6 +13,9 @@ test("a correct overall impression misses one new focus; the reader confirms it 
   await page.goto("/case/BMETS0105");
   const status = page.getByRole("status").filter({ hasText: /draft/i });
   await expect(status).toHaveText("1 change not in the draft");
+  // Each layer names its source; the model is shown as not run, because it has not been.
+  await expect(page.getByText("Expert annotation · UCSD", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("QTIM Brain-Mets-Seg · not run", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Review unaddressed changes \(1\)/ }).click();
   await expect(page.getByText(/Scanner changed from 1\.5 T to 3 T\. A focus this small may be newly visible/)).toBeVisible();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -46,8 +49,10 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   await page.getByRole("button", { name: /Look back/ }).click();
   await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
   await expect(page.getByText("Outlines hidden").first()).toBeVisible();
+  // The only annotation on screen is on the current scan, and it says whose it is.
+  await expect(page.getByText("Expert annotation · UCSD", { exact: true })).toHaveCount(1);
   // Nothing can be revealed, and no earlier scan chosen, before the reader commits.
-  await expect(page.getByRole("button", { name: "Reveal expert outlines" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Reveal expert annotations" })).toBeDisabled();
   await expect(page.getByRole("radio", { name: /Visible on an earlier scan/ })).toBeDisabled();
 
   // Mark the spot on scan 1 (the wells open centred on the lesion's position).
@@ -55,7 +60,7 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   const first = page.locator(".well").first();
   await first.locator("canvas").click({ position: { x: 120, y: 120 } });
   await first.getByRole("button", { name: "Mark the focus here" }).click();
-  await expect(first.getByRole("button", { name: /Your mark, image \d+/ })).toBeVisible();
+  await expect(first.getByRole("button", { name: /Your mark · scan 1, image \d+/ })).toBeVisible();
 
   await page.getByRole("radio", { name: /Visible on an earlier scan/ }).click();
   await expect(page.getByText(/visible in retrospect on scan 1 \(image \d+\)\./)).toBeVisible();
@@ -69,8 +74,9 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   await expect(page.getByText("The draft now says")).toBeVisible();
 
   // Only now the expert outlines.
-  await page.getByRole("button", { name: "Reveal expert outlines" }).click();
+  await page.getByRole("button", { name: "Reveal expert annotations" }).click();
   await expect(page.getByText(/Scan 1\. The experts outlined this lesion here/)).toBeVisible();
+  await expect(page.getByText("Expert annotation · UCSD", { exact: true })).toHaveCount(4); // every scan, once revealed
   await expect(page.getByText(/Your mark is [\d.]+ mm from where the lesion sits/)).toBeVisible();
   await expect(page.getByText("An absent outline does not establish that the lesion was absent.")).toBeVisible();
 
@@ -78,13 +84,14 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   await page.getByRole("button", { name: "Back to the ledger" }).click();
   await page.getByRole("button", { name: /whether it is new cannot be determined/ }).click();
   await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Your mark, image \d+/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Your mark · scan 1, image \d+/ })).toBeVisible();
 });
 
 test("the tissue page shows the resected lesion with its own slide and records", async ({ page }) => {
   await page.goto("/tissue/YG_VNUGR99FHDRB");
   await expect(page.getByRole("heading", { name: "Adenocarcinoma" })).toBeVisible();
   await expect(page.getByText(/A different patient from the follow-up cases/)).toBeVisible();
+  await expect(page.getByText("Expert annotation · Yale", { exact: true })).toBeVisible();
   await expect(page.locator(".openseadragon-canvas").first()).toBeVisible();
 });
 

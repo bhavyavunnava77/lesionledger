@@ -16,6 +16,8 @@ import { Draft, Ledger, Timeline } from "./panels";
 import { LookBack } from "./lookback";
 import { CHANGE, rgb } from "./status";
 import { Mark } from "./mark";
+import { SourceTag } from "./source-tag";
+import { ai as aiSource, expert } from "@/lib/domain/sources";
 import type { Lesion3D } from "./brain3d";
 
 const Brain3D = dynamic(() => import("./brain3d"), { ssr: false, loading: () => <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div> });
@@ -217,7 +219,10 @@ export function Workstation({ c, cases, ai }: { c: Case; cases: CaseIndex["ucsd"
           <button className="btn h-[30px] px-2.5 text-[12.5px]" aria-pressed={zoom} onClick={() => { const z = !zoom; setZoom(z); if (selected != null) focus(selected, z); else for (const r of [priorRef, currentRef]) r.current?.reset(); }}>
             <ZoomIn size={14} aria-hidden />{zoom ? "Zoom to lesion: on" : "Zoom to lesion: off"}
           </button>
-          <span className="rounded-lg px-2 py-1 text-[12px] text-ink-3 ring-1 ring-edge" title="A published segmentation model will draw its own outline here once it has run on a GPU. Nothing is shown until then.">AI outline: not run yet</span>
+          <span className="flex flex-wrap items-center gap-1.5" aria-label="Where the outlines come from">
+            <SourceTag source={expert("UCSD")} />
+            <SourceTag source={aiSource(c.ai)} />
+          </span>
           <ul className="ml-auto hidden flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2 min-[1700px]:flex" aria-label="Key">
             {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((ch) => <li key={ch} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: CHANGE[ch].hex }} />{CHANGE[ch].word}</li>)}
           </ul>

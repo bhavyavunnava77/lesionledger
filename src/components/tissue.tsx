@@ -10,6 +10,8 @@ import { fmtMl, fmtMm } from "@/lib/domain/ledger";
 import { ScanView, type Lut, type ScanHandle } from "./scan-view";
 import { SlideView } from "./slide-view";
 import { Mark } from "./mark";
+import { SourceTag } from "./source-tag";
+import { expert } from "@/lib/domain/sources";
 
 const Brain3D = dynamic(() => import("./brain3d"), { ssr: false });
 const TEAL = "#37c6c0";
@@ -49,7 +51,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
         <div className="well relative min-h-[260px]">
           <ScanView ref={scan} image={`${base}/t1c.nii.gz`} labels={`${base}/lesions.nii.gz`} edges={`${base}/edges.nii.gz`} window={c.window_t1c} lut={lut} overlay="outline" onReady={() => scan.current?.focus([c.lesion.centroid_vox[0], c.lesion.centroid_vox[1], c.lesion.axial_slice], 1)} />
           <p className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] backdrop-blur"><span className="font-semibold">MRI before surgery</span> <span className="text-ink-2">T1 with contrast{c.field_strength_t ? `, ${c.field_strength_t} T` : ""}</span></p>
-          <p className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] text-ink-2 backdrop-blur">Outline: enhancing tumour, drawn by the dataset&apos;s experts</p>
+          <SourceTag source={expert("Yale")} onDark className="pointer-events-none absolute bottom-2.5 left-2.5" />
         </div>
 
         <div className="well relative min-h-[320px] lg:row-span-2">

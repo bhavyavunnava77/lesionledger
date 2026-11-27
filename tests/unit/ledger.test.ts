@@ -4,6 +4,7 @@ import path from "node:path";
 import { cautions, compare, context } from "@/lib/domain/ledger";
 import { check, claims, numbersComeFrom, open, revise, sentenceFor, sentences } from "@/lib/domain/draft";
 import { earlierScans, markDistanceMm, outlineFact, type Lookback } from "@/lib/domain/lookback";
+import { ai, expert, reader, sourceDetail, sourceLabel } from "@/lib/domain/sources";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
 
 const entry = (d: number, extra: Partial<ScanEntry> = {}): ScanEntry => ({ volume_ml: (d / 10) ** 3 * 0.5, enhancing_ml: 0.01, diameter_mm: d, voxels: 10, parts: 1, centroid_vox: [10, 10, 10], centroid_mm: [0, 0, 0], axial_slice: 41, side: "right", ...extra });
@@ -162,6 +163,23 @@ describe("looking back for when a lesion first became visible", () => {
   it("measures a reader's mark against the lesion's position", () => {
     expect(markDistanceMm(CASE, l3, [10, 10, 41])).toBe(0);
     expect(markDistanceMm(CASE, l3, [13, 14, 41])).toBe(5);
+  });
+});
+
+describe("naming who or what marked a spot", () => {
+  it("labels each layer by its source", () => {
+    expect(sourceLabel(expert("UCSD"))).toBe("Expert annotation · UCSD");
+    expect(sourceLabel(expert("Yale"))).toBe("Expert annotation · Yale");
+    expect(sourceLabel(reader("01", 120))).toBe("Your mark · scan 1, image 121");
+  });
+
+  it("names a model as run only when a run is on record, and never claims more than 'research model'", () => {
+    expect(sourceLabel(ai())).toBe("QTIM Brain-Mets-Seg · not run");
+    expect(sourceLabel(ai(null))).toBe("QTIM Brain-Mets-Seg · not run");
+    const run = { model: "QTIM Brain-Mets-Seg", version: "weights 2024-05", ran_at: "2026-11-30" };
+    expect(sourceLabel(ai(run))).toBe("QTIM Brain-Mets-Seg · research model");
+    expect(sourceDetail(ai(run))).toContain("version weights 2024-05");
+    for (const s of [ai(), ai(run)]) expect(`${sourceLabel(s)} ${sourceDetail(s)}`).not.toMatch(/FDA|cleared|approved/i);
   });
 });
 

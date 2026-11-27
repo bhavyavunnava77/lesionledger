@@ -47,6 +47,8 @@ export type Case = {
   meshes: Record<string, MeshRef>;
   link_mm: number;
   near_mm: number;
+  /** Present only when a model has really been run on this case (written by the build). */
+  ai?: { model: string; version: string; ran_at: string } | null;
 };
 
 export type TissueCase = {
