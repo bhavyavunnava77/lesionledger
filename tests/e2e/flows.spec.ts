@@ -2,9 +2,10 @@ import { expect, test } from "@playwright/test";
 
 // The stage flow, acted out on the real public cases. Needs webdata/ (see docs/DATA_CHECK.md).
 
-test("the site opens on the question, with figures read from the cohort count", async ({ page }) => {
+test("the site opens on lesion identity, with figures read from the cohort count", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /which lesion tells a different story/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /every brain metastasis gets an identity/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The identity outlives the read." })).toBeVisible();
   await expect(page.getByText(/[\d,]+ of [\d,]+ follow-up pairs/)).toBeVisible();
   await expect(page.getByText(/patterns in annotations, not counts of lesions a radiologist missed/)).toBeVisible();
   await expect(page.getByText("QTIM Brain-Mets-Seg · not run", { exact: true })).toBeVisible();
@@ -149,9 +150,68 @@ test("the data route serves only display files from inside webdata", async ({ re
 });
 
 test("no page scrolls sideways", async ({ page }) => {
-  for (const url of ["/", "/cases", "/case/BMETS0105", "/tissue/YG_VNUGR99FHDRB"]) {
+  for (const url of ["/", "/cases", "/case/BMETS0105", "/case/BMETS0105/response", "/case/BMETS0105/standards", "/registry", "/tissue/YG_VNUGR99FHDRB"]) {
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), url).toBe(true);
   }
+});
+
+test("a confirmed finding leaves as FHIR with its tracking identifier, and the files as DICOM", async ({ page, request, isMobile }) => {
+  test.skip(Boolean(isMobile), "exporting is for a reading station");
+  await page.goto("/case/BMETS0232");
+  await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
+  await page.getByRole("button", { name: "Export" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  await expect(dialog.getByText("No finding is accepted yet.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Download bundle" })).toBeDisabled();
+  await expect(dialog.getByText(/Sending is off|hackathon server key is on this computer/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await page.getByRole("button", { name: "Export" }).click();
+  await expect(dialog.getByText(/1 finding you accepted \(L2\)/)).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download bundle" }).click()]);
+  const bundle = JSON.parse(await (await import("node:fs/promises")).readFile(await download.path(), "utf8"));
+  const types = bundle.entry.map((e: { resource: { resourceType: string } }) => e.resource.resourceType);
+  expect(types).toEqual(["Patient", "ImagingStudy", "Observation", "Provenance"]);
+  const text = JSON.stringify(bundle);
+  expect(text).toContain("DICOM Tracking Unique Identifier (DCM 112040)");
+  expect(text).toContain("Outline: Expert annotation · UCSD");
+  expect(text).not.toContain('"final"');
+  const [record] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download review record" }).click()]);
+  const review = JSON.parse(await (await import("node:fs/promises")).readFile(await record.path(), "utf8"));
+  expect(review.counts).toEqual({ agree: 1, disagree: 0, unsure: 0 });
+  const sr = await request.get("/data/dicom/BMETS0232/02/sr.dcm");
+  expect(sr.status()).toBe(200);
+  expect((await sr.body()).subarray(128, 132).toString()).toBe("DICM");
+});
+
+test("the standards page shows each lesion's identifier and that the files read back exactly", async ({ page }) => {
+  await page.goto("/case/BMETS0105/standards");
+  await expect(page.getByRole("heading", { name: /One identifier per lesion/ })).toBeVisible();
+  await expect(page.getByText("All read from the reports, equal to the ledger.")).toBeVisible();
+  await expect(page.getByText("68 of 68")).toBeVisible();
+  await expect(page.getByText(/^1\.2\.826\.0\.1\.3680043\.8\.498\./).first()).toBeVisible();
+  await expect(page.getByText("Tracking Unique Identifier").first()).toBeVisible();
+  await expect(page.getByText(/not verified: nobody has signed them/)).toBeVisible();
+});
+
+test("the response page gives a call for every scan and says what it is not", async ({ page }) => {
+  await page.goto("/case/BMETS0105/response");
+  await expect(page.getByText("It is not a response category", { exact: false })).toBeVisible();
+  await expect(page.getByText("Targets sum to").first()).toBeVisible();
+  await expect(page.getByText("Partial response").first()).toBeVisible();
+  await expect(page.getByText(/First annotated here, under 5 mm: L17/)).toBeVisible();
+  await page.getByRole("link", { name: "Standards" }).click();
+  await expect(page).toHaveURL(/\/standards$/);
+});
+
+test("the registry shows every patient's lesions and opens the ones with scans", async ({ page }) => {
+  await page.goto("/registry");
+  await expect(page.getByRole("heading", { name: /lesions, each with one line through time/ })).toBeVisible();
+  await expect(page.getByText(/is a pattern in annotations, not a missed lesion/)).toBeVisible();
+  await page.getByRole("button", { name: "Scans on this computer" }).click();
+  await expect(page.getByRole("status")).toContainText("5 patients");
+  await page.getByRole("link", { name: /BMETS0105/ }).click();
+  await expect(page).toHaveURL(/\/case\/BMETS0105$/);
 });

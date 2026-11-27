@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Niivue } from "@niivue/niivue";
-import { Contrast, Keyboard, LayoutGrid, Maximize2, Microscope, Minimize2, Repeat, Ruler, X, ZoomIn } from "lucide-react";
+import { Contrast, FileOutput, Keyboard, LayoutGrid, Maximize2, Microscope, Minimize2, Repeat, Ruler, X, ZoomIn } from "lucide-react";
 import type { Case, CaseIndex } from "@/lib/domain/types";
 import { compare, context, fmtMm, scanNo } from "@/lib/domain/ledger";
 import { check, open, revise, sentenceFor, type Decision } from "@/lib/domain/draft";
@@ -18,7 +18,10 @@ import { CHANGE, rgb } from "./status";
 import { Mark } from "./mark";
 import { SourceTag } from "./source-tag";
 import type { Evidence } from "@/lib/server/evidence";
-import { ai as aiSource, expert } from "@/lib/domain/sources";
+import { ai as aiSource, expert, sourceLabel } from "@/lib/domain/sources";
+import type { Standards } from "@/lib/domain/standards";
+import { CaseNav } from "./case-nav";
+import { ExportDialog } from "./export-dialog";
 import type { Frame3D, Lesion3D } from "./brain3d";
 
 const Brain3D = dynamic(() => import("./brain3d"), { ssr: false, loading: () => <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div> });
@@ -32,7 +35,7 @@ function firstPair(c: Case): Pair {
   return { prior: c.scans[0].tp, current: c.scans[1].tp };
 }
 
-export function Workstation({ c, cases, ai, evidence }: { c: Case; cases: CaseIndex["ucsd"]; ai: { provider: string }; evidence: Evidence | null }) {
+export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; cases: CaseIndex["ucsd"]; ai: { provider: string }; evidence: Evidence | null; standards: Standards | null }) {
   const router = useRouter();
   const [pair, setPair] = useState<Pair>(() => firstPair(c));
   const priorTp = pair.prior, currentTp = pair.current;
@@ -56,6 +59,8 @@ export function Workstation({ c, cases, ai, evidence }: { c: Case; cases: CaseIn
   const [preset, setPreset] = useState<"default" | "narrow" | "wide">("default");
   const [wins, setWins] = useState<{ prior?: [number, number]; current?: [number, number] }>({});
   const [help, setHelp] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const closeExport = useCallback(() => setExporting(false), []);
 
   const k = keyOf(pair);
   const start = draftFor(c.id, pair.prior, pair.current);
@@ -271,8 +276,10 @@ export function Workstation({ c, cases, ai, evidence }: { c: Case; cases: CaseIn
         </label>
         <Timeline c={c} prior={pair.prior} current={pair.current} onPick={(prior, current) => choose({ prior, current })} />
         <button className="btn btn-quiet h-8 px-2 text-[12.5px]" aria-pressed={pair.prior === c.scans[0].tp} onClick={() => choose({ prior: c.scans[0].tp, current: pair.current === c.scans[0].tp ? c.scans[1].tp : pair.current })} title="Compare the current scan with the first scan">Against first scan</button>
+        <CaseNav id={c.id} at="" />
         <div className="ml-auto flex items-center gap-3">
           <Link href="/tissue" className="btn btn-quiet h-8 px-2 text-[12.5px]"><Microscope size={14} aria-hidden />Tissue cases</Link>
+          <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setExporting(true)}><FileOutput size={14} aria-hidden />Export</button>
           <p role="status" className={`rounded-lg px-2.5 py-1 text-[13px] font-semibold ring-1 ${openItems.length ? "bg-new/12 text-new ring-new/40" : "bg-smaller/10 text-smaller ring-smaller/35"}`}>
             {openItems.length ? `${openItems.length} change${openItems.length === 1 ? "" : "s"} not in the draft` : "Draft accounts for every change"}
           </p>
@@ -340,6 +347,8 @@ export function Workstation({ c, cases, ai, evidence }: { c: Case; cases: CaseIn
       </div>
       )}
       {help ? <Shortcuts onClose={() => setHelp(false)} /> : null}
+      {exporting ? <ExportDialog c={c} standards={standards} prior={priorTp} current={currentTp} rows={rows} decisions={dec} lookbacks={lbs} draft={text} draftComplete={!openItems.length && Boolean(text.trim())}
+        outlineSource={c.ai ? sourceLabel(aiSource(c.ai)) : sourceLabel(expert("UCSD"))} onClose={closeExport} /> : null}
       <p className="px-1 text-[11.5px] text-ink-3">
         Research prototype, not a medical device. Scans and outlines: UCSD-BMETS-Longitudinal (The Cancer Imaging Archive, CC BY 4.0).
       </p>

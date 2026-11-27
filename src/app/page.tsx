@@ -6,7 +6,8 @@ import { SourceTag } from "@/components/source-tag";
 import { Glyph } from "@/components/status";
 import { compare } from "@/lib/domain/ledger";
 import { ai, expert, reader } from "@/lib/domain/sources";
-import { caseIndex, followUpCase } from "@/lib/server/cases";
+import { caseIndex, followUpCase, standardsFor } from "@/lib/server/cases";
+import { registry } from "@/lib/server/registry";
 import { lookbackEvidence } from "@/lib/server/evidence";
 import "./site.css";
 
@@ -29,7 +30,8 @@ const TOOLS: { keys: string[]; title: string; text: string }[] = [
 ];
 
 export default async function Site() {
-  const [index, evidence, lead] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105")]);
+  const [index, evidence, lead, std] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105"), standardsFor("BMETS0105")]);
+  const reg = await registry(index.ucsd.map((x) => x.id));
   const pair = lead ? { prior: lead.scans[0].tp, current: lead.scans[1].tp } : null;
   const rows = lead && pair ? compare(lead, pair.prior, pair.current) : [];
   const gone = rows.filter((r) => ["smaller", "not_seen", "resected"].includes(r.change)).length;
@@ -42,6 +44,7 @@ export default async function Site() {
           <Link href="/" className="flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
           <div className="ml-auto hidden items-center gap-6 text-[14px] text-ink-2 md:flex">
             <a href="#how" className="hover:text-ink">How it reads</a>
+            <a href="#identity" className="hover:text-ink">Lesion identity</a>
             <a href="#evidence" className="hover:text-ink">Why it matters</a>
             <a href="#sources" className="hover:text-ink">Sources</a>
             <a href="#limits" className="hover:text-ink">Limits</a>
@@ -55,13 +58,13 @@ export default async function Site() {
         <section className="relative mx-auto grid max-w-[1400px] items-center gap-6 px-5 pb-10 pt-12 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-4 lg:px-10 lg:pb-16 lg:pt-16">
           <div aria-hidden className="hero-light" />
           <div>
-            <h1 className="hero-title">Before you sign, which lesion tells a different story?</h1>
+            <h1 className="hero-title">Every brain metastasis gets an identity that follows the patient.</h1>
             <p className="lede mt-7">
-              A follow-up brain MRI with many metastases can be better overall and still hold one lesion that is new. LesionLedger lines up the scans, follows every lesion between them, and checks that the report accounts for each one that changed.
+              Follow-up brain MRI is read two scans at a time, and a report names the largest lesions. LesionLedger follows every lesion across every scan, so you can see which one is new, which one came back, and whether the report accounts for each before you sign.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link href={open} className="btn btn-primary h-11 px-5 text-[15px]">Open the workstation</Link>
-              <Link href="/cases" className="btn h-11 px-5 text-[15px]">Browse the cases</Link>
+              <Link href="/registry" className="btn h-11 px-5 text-[15px]">See the registry</Link>
             </div>
             <p className="mt-6 max-w-[60ch] text-[13px] leading-snug text-ink-3">A research prototype, not a medical device. It runs on public, de-identified research scans.</p>
           </div>
@@ -81,7 +84,7 @@ export default async function Site() {
         {/* Evidence, as sentences. Figures come from docs/cohort_pattern.json. */}
         {evidence ? (
           <section id="evidence" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-16 lg:px-10 lg:py-24">
-            <h2 className="text-[14px] font-medium text-ink-3">Why it matters, counted on {n(evidence.patients)} patients</h2>
+            <h2 className="text-[14px] font-medium text-ink-3">Why it matters, counted on {n(evidence.patients)} patients{reg ? ` and ${n(reg.totals.lesions)} lesions` : ""}</h2>
             <div className="mt-6 grid gap-10 lg:grid-cols-2 lg:gap-16">
               <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where the total lesion volume fell, a lesion appeared that had never been outlined before.</p>
               <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan alone had been outlined on an older one, in {evidence.patientsHit} of {evidence.patientsWithThree} patients with three or more scans.</p>
@@ -134,8 +137,34 @@ export default async function Site() {
           </ol>
         </section>
 
+        {/* The identity: what following every lesion gives beyond one read. */}
+        <section id="identity" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-20 lg:px-10 lg:py-28">
+          <h2 className="section-title max-w-[20ch]">The identity outlives the read.</h2>
+          <p className="lede mt-6 max-w-[64ch]">Once a lesion has an identity, three things follow that a pair of scans cannot give: the patient&apos;s whole course, a registry of every lesion, and files another system can read.</p>
+          <div className="mt-12 grid gap-12 lg:grid-cols-3 lg:gap-8">
+            <div>
+              <Shot src="/site/response.webp" alt="The response page: the call on each scan, the sum of target diameters, and every lesion drawn as a line across the scans." />
+              <h3 className="mt-5 text-[21px] leading-tight">The whole course, on one page</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Every lesion as a line across every scan, with the imaging part of RANO-BM worked out for each visit and the reason given. A summary for a reader, not a response category.</p>
+              <Link href={`${open === "/cases" ? "/cases" : `${open}/response`}`} className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">Open a patient&apos;s course</Link>
+            </div>
+            <div>
+              <Shot src="/site/registry.webp" alt="The registry: a wall of patient cards, each showing its lesions as lines across scans." />
+              <h3 className="mt-5 text-[21px] leading-tight">{reg ? `${n(reg.totals.lesions)} lesions in one registry` : "Every lesion in one registry"}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{reg ? `All ${n(reg.totals.patients)} patients of the collection, ${n(reg.totals.scans)} scans, each lesion followed from its first scan to its last. ` : ""}The question changes from what a report said to what a lesion did.</p>
+              <Link href="/registry" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See the registry</Link>
+            </div>
+            <div>
+              <Shot src="/site/standards.webp" alt="The standards page: read-back checks, each lesion's tracking identifier with its size on every scan, and the content of one measurement report." />
+              <h3 className="mt-5 text-[21px] leading-tight">It leaves in standard files</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Each scan is written as DICOM: a segmentation and a measurement report in which a lesion keeps one tracking identifier on every scan. Accepted findings go out as FHIR, naming the outline&apos;s source and the reader separately.{std?.ok ? ` Read back from the files alone: ${n(std.checks.measurements_matched)} of ${n(std.checks.measurements_expected)} measurements identical for this patient.` : ""}</p>
+              <Link href={`${open === "/cases" ? "/cases" : `${open}/standards`}`} className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See what is inside the files</Link>
+            </div>
+          </div>
+        </section>
+
         {/* Reading tools. */}
-        <section className="mx-auto max-w-[1400px] px-5 py-20 lg:px-10 lg:py-28">
+        <section className="mx-auto max-w-[1400px] px-5 pb-20 lg:px-10 lg:pb-28">
           <h2 className="section-title max-w-[20ch]">Built to be read at, from the keyboard.</h2>
           <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
             {TOOLS.map((t) => (
@@ -176,6 +205,8 @@ export default async function Site() {
               <li><span className="font-semibold text-ink">It does not find lesions.</span> Today every lesion comes from the expert annotations supplied with the data. A published research model is planned for the model layer and is shown as not run.</li>
               <li><span className="font-semibold text-ink">The draft reports are written for demonstration.</span> The public collection has scans and outlines but no reports, and the app says so on each draft.</li>
               <li><span className="font-semibold text-ink">It is not a medical device.</span> It is a research prototype on public, de-identified data, and nothing here is for diagnosis or treatment.</li>
+              <li><span className="font-semibold text-ink">The response summary is the imaging part only.</span> RANO-BM also needs the steroid dose, the clinical status and a confirming scan, which are not in the data.</li>
+              <li><span className="font-semibold text-ink">The standard files have been read by toolkits, not by a hospital system.</span> Our own reader and an independent toolkit both rebuild the same lesion histories from them. No PACS or viewer has loaded them yet, and sending to the hackathon server has not been tried.</li>
               <li><span className="font-semibold text-ink">Lesion matching is a rule, not a reader.</span> Lesions are matched across scans by overlap within a few millimetres; that rule has not been checked against a radiologist.</li>
             </ul>
           </div>
