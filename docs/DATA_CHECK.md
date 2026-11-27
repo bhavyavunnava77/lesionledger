@@ -88,3 +88,27 @@ How to read these:
 - Pattern B's falling volume includes pairs with surgery in between.
 - Sizes here are sphere-equivalent diameters from volume, not the app's longest axial diameter.
 - The link rule has not been checked against a reader; the result moves little between 2 and 5 mm.
+
+## Standard files (27 Nov 2026)
+`scripts/export_standards.py` writes every scan of the five built patients to `webdata/dicom/<patient>/<scan>/` (262 MB, not in git): the contrast T1 as MR Image Storage (one file per axial image, marked DERIVED\SECONDARY and "converted from NIfTI"; acquisition settings are not in the source and are left empty; no dates, the scan's position is in Clinical Trial Time Point ID), a DICOM Segmentation with one segment per tracked lesion, and a Comprehensive 3D SR following TID 1500. The segment's Tracking UID (0062,0021) and the report's Tracking Unique Identifier (DCM 112040) are the same value, and stay the same for a lesion on every scan. Identifiers are derived from the patient, scan and lesion, so a rebuild gives the same ones. A scan with no annotated lesion gets images only (BMETS0245 scans 3 and 4). All scans of a patient share one Frame of Reference UID, because the dataset's authors registered them to the first scan.
+
+`scripts/read_standards.py` then reads only those files, joins lesions across scans by tracking UID, and compares with `case.json`:
+
+| Check | Result over the five patients |
+| --- | --- |
+| Measurements (long axis, volume) read from the reports, equal to the ledger | 116 of 116 |
+| Lesion entries joined across scans by tracking UID alone | 58 of 58 |
+| Segmentation voxels equal to the annotation | 59,964 of 59,964 |
+| Image voxels equal to the source volumes | 129,866,808 of 129,866,808 |
+| Lesion entries read again by DCMTK 3.7.1 `dsrdump` (label, tracking UID, long axis) | 58 of 58 |
+
+What this does not show: that a PACS or viewer loads the files (none has been tried), or that the outline's algorithm label is complete (it records the dataset's own description: nnU-Net first pass, corrected by hand, approved by a neuroradiologist). The segment's long axis is our longest axial diameter, coded as SCT 103339001 "Long axis".
+
+FHIR: the Export dialog builds an R4 transaction bundle (Patient, ImagingStudy, one Observation and one Provenance per accepted finding, and a DiagnosticReport when the draft accounts for every change). Statuses are "preliminary"; nothing is "final". Sending it, or a scan's DICOM files, to the hackathon server goes through `src/lib/server/siim.ts` and needs `SIIM_API_KEY`; it has not been run against the real server.
+
+## Registry (27 Nov 2026)
+`scripts/registry.py` → `docs/registry.json` (20 minutes): every patient of the collection, from the annotation files alone, with each lesion's longest axial diameter and volume on every scan. 300 patients, 1,065 scans, 5,911 lesions, 10,799 lesion measurements. No patient skipped.
+
+Checks: counting pattern A from the registry gives 153 of 1,211 comparisons in 36 of 124 patients, the same as `cohort_pattern.py`; for the five built patients every lesion and diameter is identical to `case.json`.
+
+Read the count with care. A lesion is one connected region of the annotation. 3,485 of the 5,911 never reach 5 mm (1,686 never reach 3 mm), and 27 patients with more than 50 lesions hold 3,523 of them; the median patient has 5. The page prints these figures. The "call at the last scan" on the registry page is the imaging part of RANO-BM only (76 progression, 49 stable, 77 partial response, 11 no lesion annotated, 87 with no measurable target at the first scan).

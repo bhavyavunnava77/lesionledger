@@ -29,7 +29,7 @@ export default async function Cases() {
       <div>
         <Link href="/" className="inline-flex items-center gap-2"><Mark size={26} /><span className="display text-[19px]">LesionLedger</span></Link>
         <h1 className="display mt-8 text-[44px] leading-[1.05]">Cases</h1>
-        <p className="mt-3 max-w-[56ch] text-[15.5px] leading-relaxed text-ink-2">Open a follow-up case to compare two scans and check the draft, or a resected lesion to see its tissue.</p>
+        <p className="mt-3 max-w-[56ch] text-[15.5px] leading-relaxed text-ink-2">Open a follow-up case to compare two scans and check the draft, or a resected lesion to see its tissue. The <Link href="/registry" className="text-ice underline-offset-4 hover:underline">registry</Link> shows every lesion of all 300 patients.</p>
 
         <h2 className="mt-9 text-[13px] font-medium text-ink-3">Follow-up cases</h2>
         {index.ucsd.length ? (

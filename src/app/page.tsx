@@ -58,9 +58,9 @@ export default async function Site() {
         <section className="relative mx-auto grid max-w-[1400px] items-center gap-6 px-5 pb-10 pt-12 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-4 lg:px-10 lg:pb-16 lg:pt-16">
           <div aria-hidden className="hero-light" />
           <div>
-            <h1 className="hero-title">Every brain metastasis gets an identity that follows the patient.</h1>
+            <h1 className="hero-title">Every lesion gets an identity.</h1>
             <p className="lede mt-7">
-              Follow-up brain MRI is read two scans at a time, and a report names the largest lesions. LesionLedger follows every lesion across every scan, so you can see which one is new, which one came back, and whether the report accounts for each before you sign.
+              Follow-up brain MRI is read two scans at a time, and a report names the largest lesions. LesionLedger names every brain metastasis on its first scan and follows it on every scan after. You see which one is new, which one came back, and whether the report accounts for each before you sign.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link href={open} className="btn btn-primary h-11 px-5 text-[15px]">Open the workstation</Link>

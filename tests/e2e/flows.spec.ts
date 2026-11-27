@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("the site opens on lesion identity, with figures read from the cohort count", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /every brain metastasis gets an identity/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /every lesion gets an identity/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "The identity outlives the read." })).toBeVisible();
   await expect(page.getByText(/[\d,]+ of [\d,]+ follow-up pairs/)).toBeVisible();
   await expect(page.getByText(/patterns in annotations, not counts of lesions a radiologist missed/)).toBeVisible();

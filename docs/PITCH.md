@@ -39,7 +39,7 @@ These are patterns in annotations, not counts of lesions a radiologist missed. P
 3. **Look back, blinded.** Before calling a lesion new, the reader opens every earlier scan at the same place with the outlines hidden, marks the earliest convincing evidence or says there is none, and only then may reveal the annotations. The sentence in the report follows the reader's verdict.
 4. **See the whole course.** One page per patient shows every lesion as a line across every scan, with the imaging part of RANO-BM for each visit and the reason for it.
 5. **The identity leaves with the patient.** Each scan is written as DICOM: a segmentation and a TID 1500 measurement report in which a lesion keeps one Tracking Unique Identifier on every scan. Accepted findings go out as FHIR, naming the outline's source, the software and the reader separately. A second program and an independent toolkit (DCMTK) rebuild the same lesion histories from those files alone.
-6. **A registry.** The same rule, run over all 300 patients, gives every annotated lesion a line through time.
+6. **A registry.** The same rule, run over all 300 patients, gives each of 5,911 annotated lesions a line through time: 10,799 measurements that belong to a named lesion.
 
 **Data used:** UCSD-BMETS-Longitudinal and Brain-Mets-Lung-MRI-Path-Segs, both from The Cancer Imaging Archive, both CC BY 4.0, public and de-identified. No patient data from any hospital. The draft reports are written for demonstration, because the collection has no reports, and the app labels them.
 
@@ -68,7 +68,7 @@ No slides first. The app is on screen from the first second.
 | 0:50 | Press Space | "One key. Both scans jump to it: a 3.8 mm focus, never outlined before. The scanner also changed from 1.5 to 3 tesla, and the tool says so." Confirm. The sentence appears. Banner turns teal. |
 | 1:30 | `/case/BMETS0232`, scan 4, Look back | "This one reads as new against the last scan. Before I say new, I look back, blinded. Outlines are hidden." Mark scan 1, choose "visible on an earlier scan", use in the draft, then reveal. "It was there on scan 1. The sentence changed with my reading." |
 | 2:40 | Response tab | "Because every lesion has an identity, the whole course is one page." |
-| 3:00 | `/registry` | "The same rule over 300 patients. 153 times a lesion came back after a scan without it. Read against the previous scan alone, each would be called new." |
+| 3:00 | `/registry` | "The same rule over 300 patients: 5,911 lesions, each with a line. 153 times a lesion came back after a scan without it. Read against the previous scan alone, each would read as new." |
 | 3:30 | Export, then Standards tab | "The identity leaves in standard files. One tracking identifier per lesion, on every scan. Read back by two toolkits: 116 of 116 measurements identical. The finding goes out as FHIR and names who drew the outline and who accepted it, separately." Send to the hackathon server if the key is in place. |
 | 4:30 | Limits section of the site | "It does not find lesions yet. The matching rule has not been checked against a reader. That is the next step, and it is why the model slot says not run." |
 

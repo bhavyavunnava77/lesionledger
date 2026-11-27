@@ -56,7 +56,7 @@ export default async function RegistryPage() {
           <RegistryWall patients={r.patients} />
 
           <p className="max-w-[92ch] text-[12px] leading-snug text-ink-3">
-            Built from the expert annotation files of {r.collection}, CC BY 4.0, with no images. Lesions are joined across scans when their annotations overlap after growing by {r.linkMm} mm; that rule has not been checked against a radiologist. A lesion that returns is a pattern in annotations, not a missed lesion: it can respond to treatment, stop being annotated and recur. Scans of {r.patients.filter((p) => p.loaded).length} patients are on this computer and open in the workstation. Research prototype, not a medical device.
+            Built from the expert annotation files of {r.collection}, CC BY 4.0, with no images. A lesion here is one connected region of the annotation: {n(r.under5)} of the {n(r.totals.lesions)} never reach 5 mm, and {r.heavyPatients} patients with more than 50 lesions hold {n(r.heavyLesions)} of them (the median patient has {r.medianPerPatient}). Lesions are joined across scans when their annotations overlap after growing by {r.linkMm} mm; that rule has not been checked against a radiologist. A lesion that returns is a pattern in annotations, not a missed lesion: it can respond to treatment, stop being annotated and recur. Scans of {r.patients.filter((p) => p.loaded).length} patients are on this computer and open in the workstation. Research prototype, not a medical device.
           </p>
         </>
       )}

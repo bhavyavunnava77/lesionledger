@@ -25,6 +25,8 @@ export type RegistryPatient = {
 export type Registry = {
   collection: string; linkMm: number; totals: Raw["totals"];
   backLesions: number; backPatients: number; withThree: number;
+  /** Lesions that never reach 5 mm, and how concentrated the count is in patients with more than 50 lesions. */
+  under5: number; heavyPatients: number; heavyLesions: number; medianPerPatient: number;
   calls: Record<Call, number>;
   patients: RegistryPatient[];
 };
@@ -49,6 +51,9 @@ export async function registry(loaded: string[]): Promise<Registry | null> {
   return {
     collection: raw.collection, linkMm: raw.link_mm, totals: raw.totals,
     backLesions: patients.reduce((n, p) => n + p.back, 0), backPatients: patients.filter((p) => p.back).length, withThree: patients.filter((p) => p.scans >= 3).length,
+    under5: patients.reduce((n, p) => n + p.lines.filter((d) => Math.max(...d.map((v) => v ?? 0)) < 5).length, 0),
+    heavyPatients: patients.filter((p) => p.lines.length > 50).length, heavyLesions: patients.filter((p) => p.lines.length > 50).reduce((n, p) => n + p.lines.length, 0),
+    medianPerPatient: [...patients].map((p) => p.lines.length).sort((a, b) => a - b)[Math.floor(patients.length / 2)],
     calls, patients,
   };
 }
