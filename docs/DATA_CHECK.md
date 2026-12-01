@@ -25,6 +25,8 @@ Source: https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal/
 ## Five patients downloaded (26 Nov 2026, with the team lead's OK)
 Masks, contrast T1 and FLAIR for every timepoint of BMETS0232 (melanoma), BMETS0224 (lung), BMETS0245 (lung), BMETS0105 (breast), BMETS0099 (breast): 60 files, 161 MB, in `data/raw/cases/` (fetched with IBM's `ascli` from the public Faspex link; tools in `.tools/`, transfer SDK in `~/.aspera/sdk`).
 
+T1 before contrast (`t1n`) for the same five patients was added on 28 Nov 2026 with the team lead's OK: 20 files, 75 MB, same folder. `build_cases.py` writes it as `<scan>_t1n.nii.gz` when the file is present, and stops if its grid differs from the contrast T1.
+
 `scripts/ledger.py` splits each mask into lesions (labels 1+3, 26-connected), matches consecutive timepoints (overlap after 3 mm dilation; within 10 mm = uncertain), writes `results/ledger.json`. `scripts/preview.py` renders prior/current contrast-T1 pairs (`results/previews/`, zoomed crops `*_zoom.png`) and checks whether a "new" lesion was present on an earlier scan. All timepoints of each patient share one grid, as documented.
 
 | Patient | Field strength | What the masks show |
@@ -89,6 +91,20 @@ How to read these:
 - Sizes here are sphere-equivalent diameters from volume, not the app's longest axial diameter.
 - The link rule has not been checked against a reader; the result moves little between 2 and 5 mm.
 
+### How large, and after what (28 Nov 2026)
+`scripts/cohort_sizes.py` reads `docs/registry.json` and writes `docs/cohort_sizes.json` (seconds). It stops if its headline counts differ from `cohort_pattern.json`. Sizes are the app's longest axial diameter.
+
+| | All | 5 mm or more | Further |
+|---|---|---|---|
+| Pattern A: back after a scan without it | 153 lesions, 36 patients | 58 lesions, 15 patients (12 are 10 mm or more) | 23 came back larger than they had ever been (by 3 mm and 20%), in 7 patients; 90 had radiation recorded since they were first seen |
+| Pattern B: volume fell, a first-time lesion appeared | 110 of 430 pairs | 35 pairs (10 with one of 10 mm or more) | 21 of the 35 with no rise in field strength and no new cavity; 27 of the 110 pairs went up in field strength, 10 gained a cavity, 57 had radiation between |
+
+In 75 of the 110 pairs every first-time lesion is under 5 mm (343 of the 403 first-time lesions). RANO-BM treats a new lesion of 5 mm or less as equivocal until a later scan confirms it.
+
+A lesion that comes back is clinically a recurrence at a known site, not a lesion that was overlooked. After radiation it may be treatment effect. The collection records that radiation was given between two scans, not which lesions were treated, so the app names the radiation and does not choose.
+
+Two demo lesions were checked on the images (contrast T1 at the lesion's site against a 2 to 6 mm shell of brain around it). BMETS0232 L1: 1.33 on scan 1, 1.05 on scan 2, 1.03 on scan 3 (not outlined), 1.84 on scan 4. BMETS0105 L17: 1.04 on scan 1 (1.5 T, not outlined), 1.56 on scan 2 (3 T, 3.8 mm), 0.87 at the same voxels on scan 3 (outlined as two parts nearby), 0.98 on scan 4 (not outlined). These are intensity ratios, not a reading.
+
 ## Standard files (27 Nov 2026)
 `scripts/export_standards.py` writes every scan of the five built patients to `webdata/dicom/<patient>/<scan>/` (262 MB, not in git): the contrast T1 as MR Image Storage (one file per axial image, marked DERIVED\SECONDARY and "converted from NIfTI"; acquisition settings are not in the source and are left empty; no dates, the scan's position is in Clinical Trial Time Point ID), a DICOM Segmentation with one segment per tracked lesion, and a Comprehensive 3D SR following TID 1500. The segment's Tracking UID (0062,0021) and the report's Tracking Unique Identifier (DCM 112040) are the same value, and stay the same for a lesion on every scan. Identifiers are derived from the patient, scan and lesion, so a rebuild gives the same ones. A scan with no annotated lesion gets images only (BMETS0245 scans 3 and 4). All scans of a patient share one Frame of Reference UID, because the dataset's authors registered them to the first scan.
 
@@ -112,3 +128,56 @@ FHIR: the Export dialog builds an R4 transaction bundle (Patient, ImagingStudy, 
 Checks: counting pattern A from the registry gives 153 of 1,211 comparisons in 36 of 124 patients, the same as `cohort_pattern.py`; for the five built patients every lesion and diameter is identical to `case.json`.
 
 Read the count with care. A lesion is one connected region of the annotation. 3,485 of the 5,911 never reach 5 mm (1,686 never reach 3 mm), and 27 patients with more than 50 lesions hold 3,523 of them; the median patient has 5. The page prints these figures. The "call at the last scan" on the registry page is the imaging part of RANO-BM only (76 progression, 49 stable, 77 partial response, 11 no lesion annotated, 87 with no measurable target at the first scan).
+
+## A research model as a second reader (30 Nov 2026)
+
+One model has really run. Everything here is reproducible from `scripts/aws/` and summarised in `docs/model_run.json`.
+
+- **Model:** AURORA (`brainles-aurora` 0.2.7), weights version 1.0.0 from the authors' Zenodo record (10557069, CC BY 4.0), checked by md5. The package's own downloader fails today, because it asks Zenodo for an archive link that Zenodo no longer returns, so the run fetches the two weight files it needs one by one.
+- **Where:** one SageMaker GPU job in us-east-2 (ml.g5.xlarge, NVIDIA A10G), 1,853 billable seconds, 62 to 98 seconds per scan. AWS calls the job type a "training job". Nothing was trained.
+- **What was run:** the 20 scans of the five demo patients. Each contrast T1 was registered rigidly to the skull-stripped BraTS SRI-24 atlas with ANTs (the scans are already skull-stripped and co-registered). The model's metastasis channel was carried back to the scan's own grid and cut at the model's default threshold (0.5) there, so a small lesion is thresholded once, in native space.
+- **Checks per scan (all 20):** overlap of the registered brain with the atlas 0.87 to 0.95; correlation of the scan with itself after the trip to the atlas and back 0.93 to 0.99.
+
+| | Contrast T1 only (shown in the app) | T1, contrast T1 and FLAIR |
+|---|---|---|
+| Expert lesions of 10 mm or more outlined by the model too | 15 of 16 | 14 of 16 |
+| 5 to under 10 mm | 9 of 19 | 7 of 19 |
+| Under 5 mm | 0 of 23 | 0 of 23 |
+| Places only the model outlined | 6 | 25 |
+| Scans where the model outlined nothing | 5 of 20 | 2 of 20 |
+
+Why contrast T1 only is the one shown: it was the plan written before the run (`docs/RESEARCH.md`, section 7). The three-sequence run was looked at on the images: its largest extra marks sit on bright FLAIR at the lowest slices of the cerebellum and at the superior sagittal sinus, with no enhancing lesion on contrast T1.
+
+What this is not: accuracy. It is agreement with one neuroradiologist's outlines, on five hand-picked patients, by a model trained on pre-operative scans. On the two demo findings: the model outlined nothing on BMETS0105 scan 2 (so not the 3.8 mm focus), and did not outline the 6.1 mm lesion that came back on BMETS0232 scan 4. It did outline the new 11 mm lesion on BMETS0232 scan 2 (overlap 0.87).
+
+## A second model, and where the two disagree (30 Nov 2026)
+
+- **Model:** the DKFZ nnU-Net baseline for BraTS 2024 brain metastases (Hugging Face `MIC-DKFZ/nnUNet_brats2024-met`, CC BY-NC 4.0, published 20 Nov 2026), run with nnU-Net from GitHub. Its card says it was trained on the BraTS 2024 metastases set (652 cases, treatment-naive, half from UCSF) and the BraTS papers say UCSD data first entered in 2025. It needs four sequences, so T2-weighted images were downloaded for the same 20 scans (public TCIA, approved by the project owner).
+- **Where:** one SageMaker GPU job (ml.g6.xlarge, NVIDIA L4), 911 billable seconds, about 28 seconds per scan. A duplicate job on a second machine type ran for 581 seconds before it was stopped: the script that should have stopped it did not split a list of job names. Nothing was trained.
+- **Method:** the same registration and return trip as AURORA. The tumour core (labels 1 and 3) was carried back as a mask and cut at 0.5 in native space.
+
+| Expert lesions outlined by the model too | AURORA (contrast T1) | nnU-Net BraTS 2024 |
+|---|---|---|
+| 10 mm or more | 15 of 16 | 16 of 16 |
+| 5 to under 10 mm | 9 of 19 | 14 of 19 |
+| Under 5 mm | 0 of 23 | 10 of 23 |
+| Places only the model outlined | 6 | 4 |
+
+Across the 58 expert lesions on the 20 scans: both models outlined 23, neither outlined 17, and they differ on 18.
+
+On the two demo findings the models differ: the nnU-Net outlined the 3.8 mm focus on BMETS0105 scan 2 (overlap 0.58) and the 6.1 mm lesion that came back on BMETS0232 scan 4 (overlap 0.90); AURORA outlined neither.
+
+Read this with care. The expert outlines began as an nnU-Net's first pass, corrected by a neuroradiologist, so a model of the same family may agree with them more than an unrelated model would. Five hand-picked patients give examples, not rates.
+
+## A smoke test of the training job (30 Nov 2026)
+
+The retraining loop was run end to end once, on stand-in labels, to prove the code executes. Details are in `retrain/README.md`. In short: a 2-epoch fine-tune of the BraTS 2024 nnU-Net on the expert outlines of 16 scans (four patients), scored on the four scans of a held-out patient, with the gate answering "not enough test data". It is entered in the registry as a smoke test, is not shown in the app, and is not a model for use. No radiologist's correction has been trained on, because none exists.
+
+## One read sent to the SIIM hackathon server and read back (1 Dec 2026, with the team lead's OK)
+
+From the app's own Export screen, after a read of BMETS0105 scan 2 against scan 1 (L17: outline accepted, comparison limited; the sentence added to the draft). Reader label left empty.
+
+- **DICOMweb (STOW-RS):** 221 files of scan 2: 219 MR images, the segmentation (SEG) and the measurement report (SR, TID 1500). De-identified by TCIA; patient name and ID are the collection's own "BMETS0105"; no dates. The server answered "accepted".
+- **FHIR R4 transaction:** Patient (TCIA identifier), ImagingStudy, the accepted finding as an Observation with L17's DICOM tracking UID, the preliminary DiagnosticReport with the illustrative impression, and Provenance. Accepted.
+- **Read back** (`readBack` in `src/lib/server/siim.ts`, four reads at most, nothing written): the study's series on the server were SEG 1, MR 219, SR 1; the SR the server returned still carried L17's tracking UID; one FHIR Observation was found by searching that tracking UID.
+- The server deletes all uploads every night, so this is a record of the round trip, not something to look up later. The hackathon key expires 2 Dec 2026, 18:00 CT.

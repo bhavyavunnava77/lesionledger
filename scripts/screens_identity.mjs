@@ -14,8 +14,8 @@ if (want("registry")) { await page.goto("http://localhost:3130/registry"); await
 if (want("export")) {
   await page.goto("http://localhost:3130/case/BMETS0232");
   await page.waitForTimeout(5000);
-  await page.getByRole("button", { name: /Review unaddressed changes/ }).click();
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await page.getByRole("button", { name: /Show L\d+ on the scans/ }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Export" }).click();
   await shot("export");
 }
