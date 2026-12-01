@@ -1,0 +1,1174 @@
+{
+ "what": "leave one patient out: the router is fitted, and its threshold chosen, on the other patients; the held-out patient is scored by lesion with the app's 3 mm rule",
+ "reference": "expert annotation (stand-in for curated reader labels)",
+ "patients": 20,
+ "scans": 74,
+ "threshold_rule": "as many regions as possible at no more extra marks per scan than QTIM alone, on the training patients",
+ "methods": {
+  "qtim": {
+   "name": "QTIM Brain-Mets-Seg",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 6,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.017,
+      0.078
+     ],
+     "ci95_by_patient": [
+      0.014,
+      0.128
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 279,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.362,
+      0.435
+     ],
+     "ci95_by_patient": [
+      0.288,
+      0.537
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 353,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.742,
+      0.818
+     ],
+     "ci95_by_patient": [
+      0.593,
+      0.903
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 129,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.808,
+      0.916
+     ],
+     "ci95_by_patient": [
+      0.652,
+      0.99
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 2,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.021,
+      0.241
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.286
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 79,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.417,
+      0.57
+     ],
+     "ci95_by_patient": [
+      0.237,
+      0.672
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 59,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.546,
+      0.739
+     ],
+     "ci95_by_patient": [
+      0.147,
+      0.966
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.32
+  },
+  "nnunet24": {
+   "name": "nnU-Net BraTS 2024",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 3,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.006,
+      0.052
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.109
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 160,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.199,
+      0.261
+     ],
+     "ci95_by_patient": [
+      0.154,
+      0.365
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 301,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.623,
+      0.709
+     ],
+     "ci95_by_patient": [
+      0.519,
+      0.797
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 123,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.763,
+      0.883
+     ],
+     "ci95_by_patient": [
+      0.635,
+      0.967
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 1,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.007,
+      0.189
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.174
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 45,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.217,
+      0.355
+     ],
+     "ci95_by_patient": [
+      0.156,
+      0.48
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 56,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.513,
+      0.709
+     ],
+     "ci95_by_patient": [
+      0.17,
+      0.922
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.16
+  },
+  "brats23_1": {
+   "name": "BraTS-METS 2023 winner",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 3,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.006,
+      0.052
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.094
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 217,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.276,
+      0.345
+     ],
+     "ci95_by_patient": [
+      0.212,
+      0.448
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 333,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.696,
+      0.777
+     ],
+     "ci95_by_patient": [
+      0.561,
+      0.858
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 125,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.778,
+      0.894
+     ],
+     "ci95_by_patient": [
+      0.643,
+      0.963
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 1,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.007,
+      0.189
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.177
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 61,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.31,
+      0.458
+     ],
+     "ci95_by_patient": [
+      0.179,
+      0.58
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 60,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.557,
+      0.748
+     ],
+     "ci95_by_patient": [
+      0.19,
+      0.958
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.31
+  },
+  "aurora": {
+   "name": "AURORA, contrast T1",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 1,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.001,
+      0.034
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.044
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 4,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.002,
+      0.015
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.018
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 124,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.236,
+      0.318
+     ],
+     "ci95_by_patient": [
+      0.166,
+      0.432
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 103,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.618,
+      0.764
+     ],
+     "ci95_by_patient": [
+      0.506,
+      0.838
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 1,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.007,
+      0.189
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.177
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 2,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.003,
+      0.044
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.034
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 34,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.281,
+      0.476
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.626
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.08
+  },
+  "aurora_t1_t1c_flair": {
+   "name": "AURORA, three sequences",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 7,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.021,
+      0.085
+     ],
+     "ci95_by_patient": [
+      0.009,
+      0.212
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 15,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.013,
+      0.035
+     ],
+     "ci95_by_patient": [
+      0.004,
+      0.044
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 105,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.196,
+      0.274
+     ],
+     "ci95_by_patient": [
+      0.139,
+      0.356
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 107,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.646,
+      0.789
+     ],
+     "ci95_by_patient": [
+      0.59,
+      0.839
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 2,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.021,
+      0.241
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.273
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 6,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.017,
+      0.079
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.058
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 34,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.281,
+      0.476
+     ],
+     "ci95_by_patient": [
+      0.087,
+      0.569
+     ]
+    }
+   },
+   "extra_marks_per_scan": 1.36
+  },
+  "curated": {
+   "name": "Curated model (fine-tuned on the reader's corrections)",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 3,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.006,
+      0.052
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.094
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 224,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.286,
+      0.355
+     ],
+     "ci95_by_patient": [
+      0.236,
+      0.471
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 327,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.682,
+      0.764
+     ],
+     "ci95_by_patient": [
+      0.587,
+      0.845
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 129,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.808,
+      0.916
+     ],
+     "ci95_by_patient": [
+      0.665,
+      0.985
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 0,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.0,
+      0.129
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.0
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 55,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.275,
+      0.42
+     ],
+     "ci95_by_patient": [
+      0.184,
+      0.59
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 60,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.557,
+      0.748
+     ],
+     "ci95_by_patient": [
+      0.231,
+      0.942
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.66
+  },
+  "any expert (the ceiling)": {
+   "name": "any expert (the ceiling)",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 11,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.038,
+      0.116
+     ],
+     "ci95_by_patient": [
+      0.028,
+      0.259
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 304,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.397,
+      0.471
+     ],
+     "ci95_by_patient": [
+      0.325,
+      0.575
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 365,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.771,
+      0.843
+     ],
+     "ci95_by_patient": [
+      0.656,
+      0.911
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 137,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.872,
+      0.958
+     ],
+     "ci95_by_patient": [
+      0.778,
+      1.0
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 3,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.04,
+      0.29
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.385
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 84,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.448,
+      0.601
+     ],
+     "ci95_by_patient": [
+      0.277,
+      0.707
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 64,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.603,
+      0.787
+     ],
+     "ci95_by_patient": [
+      0.301,
+      0.966
+     ]
+    }
+   },
+   "extra_marks_per_scan": 2.0
+  },
+  "vote, 2 or more experts": {
+   "name": "vote, 2 or more experts",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 10,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.033,
+      0.109
+     ],
+     "ci95_by_patient": [
+      0.026,
+      0.234
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 220,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.281,
+      0.349
+     ],
+     "ci95_by_patient": [
+      0.217,
+      0.452
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 339,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.71,
+      0.789
+     ],
+     "ci95_by_patient": [
+      0.585,
+      0.87
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 127,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.793,
+      0.905
+     ],
+     "ci95_by_patient": [
+      0.659,
+      0.982
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 3,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.04,
+      0.29
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.385
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 65,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.333,
+      0.484
+     ],
+     "ci95_by_patient": [
+      0.217,
+      0.627
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 60,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.557,
+      0.748
+     ],
+     "ci95_by_patient": [
+      0.19,
+      0.958
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.16
+  },
+  "mixture": {
+   "name": "mixture",
+   "all_lesions": {
+    "under 2 mm": {
+     "outlined": 6,
+     "of": 164,
+     "patients": 12,
+     "ci95": [
+      0.017,
+      0.078
+     ],
+     "ci95_by_patient": [
+      0.014,
+      0.128
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 278,
+     "of": 701,
+     "patients": 20,
+     "ci95": [
+      0.361,
+      0.433
+     ],
+     "ci95_by_patient": [
+      0.289,
+      0.538
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 353,
+     "of": 451,
+     "patients": 20,
+     "ci95": [
+      0.742,
+      0.818
+     ],
+     "ci95_by_patient": [
+      0.62,
+      0.895
+     ]
+    },
+    "10 mm or more": {
+     "outlined": 130,
+     "of": 148,
+     "patients": 17,
+     "ci95": [
+      0.816,
+      0.922
+     ],
+     "ci95_by_patient": [
+      0.674,
+      0.992
+     ]
+    }
+   },
+   "hard_calls": {
+    "under 2 mm": {
+     "outlined": 2,
+     "of": 26,
+     "patients": 11,
+     "ci95": [
+      0.021,
+      0.241
+     ],
+     "ci95_by_patient": [
+      0.0,
+      0.286
+     ]
+    },
+    "2 to under 5 mm": {
+     "outlined": 80,
+     "of": 160,
+     "patients": 19,
+     "ci95": [
+      0.423,
+      0.577
+     ],
+     "ci95_by_patient": [
+      0.242,
+      0.686
+     ]
+    },
+    "5 to under 10 mm": {
+     "outlined": 62,
+     "of": 91,
+     "patients": 12,
+     "ci95": [
+      0.58,
+      0.768
+     ],
+     "ci95_by_patient": [
+      0.221,
+      0.971
+     ]
+    }
+   },
+   "extra_marks_per_scan": 0.35
+  }
+ },
+ "experts": [
+  "qtim",
+  "nnunet24",
+  "brats23_1",
+  "aurora",
+  "aurora_t1_t1c_flair",
+  "curated"
+ ],
+ "minus_qtim_on_hard_calls": {
+  "mixture": {
+   "under 2 mm": {
+    "difference": 0,
+    "ci95_by_patient": [
+     0.0,
+     0.0
+    ]
+   },
+   "2 to under 5 mm": {
+    "difference": 1,
+    "ci95_by_patient": [
+     -3.0,
+     5.0
+    ]
+   },
+   "5 to under 10 mm": {
+    "difference": 3,
+    "ci95_by_patient": [
+     0.0,
+     8.0
+    ]
+   }
+  },
+  "curated": {
+   "under 2 mm": {
+    "difference": -2,
+    "ci95_by_patient": [
+     -5.0,
+     0.0
+    ]
+   },
+   "2 to under 5 mm": {
+    "difference": -24,
+    "ci95_by_patient": [
+     -64.025,
+     4.0
+    ]
+   },
+   "5 to under 10 mm": {
+    "difference": 1,
+    "ci95_by_patient": [
+     -5.0,
+     9.0
+    ]
+   }
+  }
+ },
+ "missed_by_every_published_model": {
+  "under 2 mm": 23,
+  "2 to under 5 mm": 76,
+  "5 to under 10 mm": 27
+ },
+ "thresholds_by_held_out_patient": {
+  "BMETS0014": {
+   "threshold": 0.6812354581229406
+  },
+  "BMETS0031": {
+   "threshold": 0.7001644858645882
+  },
+  "BMETS0058": {
+   "threshold": 0.6833350089836441
+  },
+  "BMETS0063": {
+   "threshold": 0.7043896956428662
+  },
+  "BMETS0073": {
+   "threshold": 0.6402831519923806
+  },
+  "BMETS0076": {
+   "threshold": 0.725348458720182
+  },
+  "BMETS0121": {
+   "threshold": 0.7371509938664651
+  },
+  "BMETS0122": {
+   "threshold": 0.6899298755518826
+  },
+  "BMETS0136": {
+   "threshold": 0.6311035790763904
+  },
+  "BMETS0164": {
+   "threshold": 0.6787013947256577
+  },
+  "BMETS0177": {
+   "threshold": 0.6533165099108587
+  },
+  "BMETS0193": {
+   "threshold": 0.6653152795421633
+  },
+  "BMETS0219": {
+   "threshold": 0.6618263694312692
+  },
+  "BMETS0230": {
+   "threshold": 0.6634661852522915
+  },
+  "BMETS0243": {
+   "threshold": 0.646520120231617
+  },
+  "BMETS0248": {
+   "threshold": 0.6876884837470986
+  },
+  "BMETS0251": {
+   "threshold": 0.6629745454722835
+  },
+  "BMETS0253": {
+   "threshold": 0.6655884108108288
+  },
+  "BMETS0265": {
+   "threshold": 0.6908965275595024
+  },
+  "BMETS0299": {
+   "threshold": 0.636633710721745
+  }
+ },
+ "single_experts_reproduce_the_batch": {
+  "qtim": "1464 of 1464 lesions",
+  "nnunet24": "1464 of 1464 lesions",
+  "brats23_1": "1464 of 1464 lesions",
+  "aurora": "1464 of 1464 lesions",
+  "aurora_t1_t1c_flair": "1464 of 1464 lesions"
+ },
+ "router_fitted_on_every_patient": {
+  "experts": [
+   "qtim",
+   "nnunet24",
+   "brats23_1",
+   "aurora",
+   "aurora_t1_t1c_flair",
+   "curated"
+  ],
+  "features": [
+   "qtim marked",
+   "qtim marked, under 5 mm",
+   "qtim volume (log)",
+   "nnunet24 marked",
+   "nnunet24 marked, under 5 mm",
+   "nnunet24 volume (log)",
+   "brats23_1 marked",
+   "brats23_1 marked, under 5 mm",
+   "brats23_1 volume (log)",
+   "aurora marked",
+   "aurora marked, under 5 mm",
+   "aurora volume (log)",
+   "aurora_t1_t1c_flair marked",
+   "aurora_t1_t1c_flair marked, under 5 mm",
+   "aurora_t1_t1c_flair volume (log)",
+   "curated marked",
+   "curated marked, under 5 mm",
+   "curated volume (log)",
+   "share of experts marking",
+   "size (log mm)",
+   "3 T scan",
+   "radiation before",
+   "resection cavity"
+  ],
+  "intercept": 3.0521,
+  "weights": {
+   "qtim marked": 0.7747,
+   "qtim marked, under 5 mm": 0.2145,
+   "qtim volume (log)": 0.7198,
+   "nnunet24 marked": 0.4081,
+   "nnunet24 marked, under 5 mm": -0.2673,
+   "nnunet24 volume (log)": -0.1321,
+   "brats23_1 marked": 0.0334,
+   "brats23_1 marked, under 5 mm": 0.3344,
+   "brats23_1 volume (log)": -0.4442,
+   "aurora marked": 0.5897,
+   "aurora marked, under 5 mm": -0.2903,
+   "aurora volume (log)": -0.5282,
+   "aurora_t1_t1c_flair marked": -0.5867,
+   "aurora_t1_t1c_flair marked, under 5 mm": 0.3842,
+   "aurora_t1_t1c_flair volume (log)": 0.1946,
+   "curated marked": 0.1701,
+   "curated marked, under 5 mm": 0.2406,
+   "curated volume (log)": 1.1603,
+   "share of experts marking": 0.3325,
+   "size (log mm)": 0.265,
+   "3 T scan": 0.0301,
+   "radiation before": -0.0838,
+   "resection cavity": -0.4608
+  },
+  "mean": [
+   0.768219,
+   0.302632,
+   3.134198,
+   0.588057,
+   0.159919,
+   2.486234,
+   0.684211,
+   0.229757,
+   2.831413,
+   0.230769,
+   0.003036,
+   1.237005,
+   0.316802,
+   0.072874,
+   1.368079,
+   0.72166,
+   0.26417,
+   2.965241,
+   0.551619,
+   1.889382,
+   0.791498,
+   0.182186,
+   0.203441
+  ],
+  "sd": [
+   0.42197,
+   0.459397,
+   2.325961,
+   0.492185,
+   0.366531,
+   2.513537,
+   0.46483,
+   0.420677,
+   2.463585,
+   0.421325,
+   0.05502,
+   2.441348,
+   0.465229,
+   0.25993,
+   2.433507,
+   0.448182,
+   0.44089,
+   2.413763,
+   0.298219,
+   0.615421,
+   0.406238,
+   0.385998,
+   0.402558
+  ],
+  "threshold": 0.6828,
+  "trust": {
+   "qtim": {
+    "under 5 mm": 0.9336,
+    "5 to under 10 mm": 0.9814,
+    "10 mm or more": 0.993
+   },
+   "nnunet24": {
+    "under 5 mm": 0.9375,
+    "5 to under 10 mm": 0.9861,
+    "10 mm or more": 0.9928
+   },
+   "brats23_1": {
+    "under 5 mm": 0.9214,
+    "5 to under 10 mm": 0.9777,
+    "10 mm or more": 0.9928
+   },
+   "aurora": {
+    "under 5 mm": 0.4,
+    "5 to under 10 mm": 0.9722,
+    "10 mm or more": 0.9752
+   },
+   "aurora_t1_t1c_flair": {
+    "under 5 mm": 0.2973,
+    "5 to under 10 mm": 0.7091,
+    "10 mm or more": 0.8519
+   },
+   "curated": {
+    "under 5 mm": 0.8403,
+    "5 to under 10 mm": 0.9776,
+    "10 mm or more": 0.9792
+   }
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "reference": "expert outlines supplied with UCSD-BMETS-Longitudinal (one neuroradiologist's corrections of a model's first pass)",
+ "scans": "all scans on this computer (NOT a frozen test set)",
+ "current": {
+  "model": "AURORA 0.2.7 (contrast T1 only; test-time augmentation; threshold 0.5; rigid to SRI-24 and back)",
+  "scans": 20,
+  "bands": {
+   "under 5 mm": {
+    "found": 0,
+    "lesions": 23
+   },
+   "5 to under 10 mm": {
+    "found": 9,
+    "lesions": 19
+   },
+   "10 mm or more": {
+    "found": 15,
+    "lesions": 16
+   }
+  },
+  "extra_marks": 6,
+  "extra_marks_per_scan": 0.3
+ },
+ "candidate": {
+  "model": "nnU-Net BraTS 2024 DKFZ baseline, Hugging Face MIC-DKFZ/nnUNet_brats2024-met at 9e94a8a2, nnU-Net 2.9.0 (T1, contrast T1, T2 and FLAIR; mirroring; rigid to SRI-24 and back)",
+  "scans": 20,
+  "bands": {
+   "under 5 mm": {
+    "found": 10,
+    "lesions": 23
+   },
+   "5 to under 10 mm": {
+    "found": 14,
+    "lesions": 19
+   },
+   "10 mm or more": {
+    "found": 16,
+    "lesions": 16
+   }
+  },
+  "extra_marks": 4,
+  "extra_marks_per_scan": 0.2
+ },
+ "decision": "not enough test data",
+ "passed": false,
+ "reasons": [
+  "under 5 mm: only 23 lesions in the test set; the gate needs 30 to tell a difference from chance",
+  "5 to under 10 mm: only 19 lesions in the test set; the gate needs 30 to tell a difference from chance",
+  "10 mm or more: only 16 lesions in the test set; the gate needs 30 to tell a difference from chance"
+ ]
+}

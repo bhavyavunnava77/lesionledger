@@ -1,0 +1,290 @@
+{
+ "versions": [
+  {
+   "code": "26987cd",
+   "added": "2026-11-30 20:53 UTC",
+   "id": "aurora-0.2.7",
+   "status": "published",
+   "model": "AURORA",
+   "version": "0.2.7 (contrast T1 only; test-time augmentation; threshold 0.5; rigid to SRI-24 and back)",
+   "ran_at": "2026-11-30 19:09 UTC",
+   "app_key": "",
+   "note": "A published research model, run as it was published. Not trained or changed here."
+  },
+  {
+   "code": "26987cd",
+   "added": "2026-11-30 20:53 UTC",
+   "id": "nnunet-brats2024-dkfz",
+   "status": "published",
+   "model": "nnU-Net BraTS 2024",
+   "version": "DKFZ baseline, Hugging Face MIC-DKFZ/nnUNet_brats2024-met at 9e94a8a2, nnU-Net 2.9.0 (T1, contrast T1, T2 and FLAIR; mirroring; rigid to SRI-24 and back)",
+   "ran_at": "2026-11-30 20:06 UTC",
+   "app_key": "nnunet24",
+   "note": "A published research model, run as it was published. Not trained or changed here."
+  },
+  {
+   "code": "26987cd",
+   "added": "2026-11-30 22:44 UTC",
+   "id": "smoke-4e3453355615-2a2416e1",
+   "status": "smoke test",
+   "model": "nnU-Net BraTS 2024, fine-tuned (smoke test)",
+   "base": "MIC-DKFZ/nnUNet_brats2024-met at 9e94a8a2 (CC BY-NC 4.0 (model card): a fine-tuned version inherits it)",
+   "data_snapshot": "4e3453355615",
+   "label_kind": "SMOKE TEST: expert outlines, not reader corrections. A model trained on this is not for use.",
+   "job": "lesionledger-retrain-20261130-221326",
+   "trained_on_scans": [
+    "BMETS0105_01",
+    "BMETS0105_02",
+    "BMETS0105_03",
+    "BMETS0105_04",
+    "BMETS0224_01",
+    "BMETS0224_02",
+    "BMETS0224_03",
+    "BMETS0224_04",
+    "BMETS0232_01",
+    "BMETS0232_02",
+    "BMETS0232_03",
+    "BMETS0232_04",
+    "BMETS0245_01",
+    "BMETS0245_02",
+    "BMETS0245_03",
+    "BMETS0245_04"
+   ],
+   "held_out_scans": [
+    "BMETS0099_01",
+    "BMETS0099_02",
+    "BMETS0099_03",
+    "BMETS0099_04"
+   ],
+   "settings": {
+    "epochs": 2,
+    "iterations_per_epoch": 250,
+    "initial_lr": 0.001,
+    "trainer": "nnUNetTrainer_LLfinetune",
+    "label": "one class: lesion core",
+    "space": "BraTS SRI-24, 1 mm, rigid"
+   },
+   "weights_md5": "2a2416e1227637b350dfb6c5c762bad5",
+   "training_seconds": 457,
+   "device": "NVIDIA L4",
+   "gate": {
+    "reference": "expert outlines of the held-out test patient",
+    "scans": "4 held-out scans of test patients",
+    "current": {
+     "model": "the published model it started from",
+     "scans": 4,
+     "bands": {
+      "under 5 mm": {
+       "found": 0,
+       "lesions": 1
+      },
+      "5 to under 10 mm": {
+       "found": 4,
+       "lesions": 4
+      },
+      "10 mm or more": {
+       "found": 0,
+       "lesions": 0
+      }
+     },
+     "extra_marks": 1,
+     "extra_marks_per_scan": 0.25
+    },
+    "candidate": {
+     "model": "this version",
+     "scans": 4,
+     "bands": {
+      "under 5 mm": {
+       "found": 0,
+       "lesions": 1
+      },
+      "5 to under 10 mm": {
+       "found": 4,
+       "lesions": 4
+      },
+      "10 mm or more": {
+       "found": 0,
+       "lesions": 0
+      }
+     },
+     "extra_marks": 0,
+     "extra_marks_per_scan": 0.0
+    },
+    "decision": "not enough test data",
+    "passed": false,
+    "reasons": [
+     "under 5 mm: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance",
+     "5 to under 10 mm: only 4 lesions in the test set; the gate needs 30 to tell a difference from chance",
+     "10 mm or more: only 0 lesions in the test set; the gate needs 30 to tell a difference from chance"
+    ]
+   },
+   "note": "A candidate only. It is not used by the app until the gate has passed on a frozen test set and a person has promoted it."
+  },
+  {
+   "code": "26987cd",
+   "added": "2026-12-01 16:57 UTC",
+   "id": "curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc",
+   "status": "candidate",
+   "reader": "ucsd-neuroradiologist (stand-in)",
+   "kind": "curated model, cross-fitted: one fold per held-out group, the folds vote on test patients",
+   "base": "MIC-DKFZ/nnUNet_brats2024-met",
+   "data_snapshot": "f0874bdce2bc",
+   "job": "ll-crossfit-20261201-152158-f1,ll-crossfit-20261201-152158-f2,ll-crossfit-20261201-152158-r153824-f3,ll-crossfit-20261201-152158-r160124-f0",
+   "trained_on_scans": [
+    "BMETS0014_01",
+    "BMETS0014_02",
+    "BMETS0014_03",
+    "BMETS0031_01",
+    "BMETS0031_02",
+    "BMETS0031_03",
+    "BMETS0031_04",
+    "BMETS0058_01",
+    "BMETS0058_02",
+    "BMETS0058_03",
+    "BMETS0058_04",
+    "BMETS0063_01",
+    "BMETS0063_02",
+    "BMETS0063_03",
+    "BMETS0063_04",
+    "BMETS0073_01",
+    "BMETS0073_02",
+    "BMETS0073_03",
+    "BMETS0076_01",
+    "BMETS0076_02",
+    "BMETS0076_03",
+    "BMETS0076_04",
+    "BMETS0121_01",
+    "BMETS0121_02",
+    "BMETS0121_03",
+    "BMETS0121_04",
+    "BMETS0122_01",
+    "BMETS0122_02",
+    "BMETS0122_03",
+    "BMETS0122_04",
+    "BMETS0136_01",
+    "BMETS0136_02",
+    "BMETS0136_03",
+    "BMETS0136_04",
+    "BMETS0164_01",
+    "BMETS0164_02",
+    "BMETS0164_03",
+    "BMETS0164_04",
+    "BMETS0193_01",
+    "BMETS0193_02",
+    "BMETS0193_03",
+    "BMETS0193_04",
+    "BMETS0219_01",
+    "BMETS0219_02",
+    "BMETS0219_03",
+    "BMETS0219_04",
+    "BMETS0230_01",
+    "BMETS0230_02",
+    "BMETS0230_03",
+    "BMETS0243_01",
+    "BMETS0243_02",
+    "BMETS0243_03",
+    "BMETS0248_01",
+    "BMETS0248_02",
+    "BMETS0248_03",
+    "BMETS0248_04",
+    "BMETS0251_01",
+    "BMETS0251_02",
+    "BMETS0251_03",
+    "BMETS0251_04",
+    "BMETS0253_01",
+    "BMETS0253_02",
+    "BMETS0265_01",
+    "BMETS0265_02",
+    "BMETS0265_03",
+    "BMETS0265_04",
+    "BMETS0299_01",
+    "BMETS0299_02",
+    "BMETS0299_03",
+    "BMETS0299_04"
+   ],
+   "label_kind": "STAND-IN: the collection's expert annotation as ucsd-neuroradiologist (stand-in)'s corrections. No reading time was recorded for it.",
+   "gate": {
+    "curated against nnunet24": {
+     "candidate": "Curated model (fine-tuned on the reader's corrections)",
+     "against": "nnU-Net BraTS 2024",
+     "every_patient_never_seen": {
+      "decision": "fail",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: 227 of 865 against 163 of 865: ok",
+       "5 to under 10 mm: 327 of 451 against 301 of 451: ok",
+       "10 mm or more: 129 of 148 against 123 of 148: ok",
+       "under 5 mm: a gain of 64 lesions, 95% interval over patients +25 to +112: beyond chance",
+       "extra marks per scan rose by 0.50, more than 0.25"
+      ]
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    },
+    "curated against qtim": {
+     "candidate": "Curated model (fine-tuned on the reader's corrections)",
+     "against": "QTIM Brain-Mets-Seg",
+     "every_patient_never_seen": {
+      "decision": "fail",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: the candidate found 227 of 865, not more than the current 285",
+       "5 to under 10 mm: the candidate found 327 of 451, worse than the current 353 by more than 5%",
+       "10 mm or more: 129 of 148 against 129 of 148: ok",
+       "under 5 mm: a gain of -58 lesions, 95% interval over patients -135 to +4: within chance",
+       "extra marks per scan rose by 0.34, more than 0.25"
+      ]
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    }
+   },
+   "folds": {
+    "0": {
+     "job": "ll-crossfit-20261201-152158-r160124-f0",
+     "weights_md5": "0d9292c252be1763f3f443fd3d221e1b",
+     "trained_on_scans": 52,
+     "training_seconds": 1666,
+     "device": "NVIDIA A10G"
+    },
+    "1": {
+     "job": "ll-crossfit-20261201-152158-f1",
+     "weights_md5": "8f18c57fa73b7adcaa7851455380b3aa",
+     "trained_on_scans": 54,
+     "training_seconds": 1612,
+     "device": "NVIDIA A10G"
+    },
+    "2": {
+     "job": "ll-crossfit-20261201-152158-f2",
+     "weights_md5": "2db225dcc896ef52bbda026413dbe047",
+     "trained_on_scans": 50,
+     "training_seconds": 1484,
+     "device": "NVIDIA L4"
+    },
+    "3": {
+     "job": "ll-crossfit-20261201-152158-r153824-f3",
+     "weights_md5": "e3eb86a6487f72e2996fe33120cd9ce4",
+     "trained_on_scans": 54,
+     "training_seconds": 995,
+     "device": "NVIDIA A10G"
+    }
+   }
+  }
+ ]
+}

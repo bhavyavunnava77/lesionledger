@@ -1,0 +1,134 @@
+{
+ "status": "evaluation on stand-in labels (expert annotation); not for use",
+ "experts": [
+  "qtim",
+  "nnunet24",
+  "brats23_1",
+  "aurora",
+  "aurora_t1_t1c_flair"
+ ],
+ "features": [
+  "qtim marked",
+  "qtim marked, under 5 mm",
+  "qtim volume (log)",
+  "nnunet24 marked",
+  "nnunet24 marked, under 5 mm",
+  "nnunet24 volume (log)",
+  "brats23_1 marked",
+  "brats23_1 marked, under 5 mm",
+  "brats23_1 volume (log)",
+  "aurora marked",
+  "aurora marked, under 5 mm",
+  "aurora volume (log)",
+  "aurora_t1_t1c_flair marked",
+  "aurora_t1_t1c_flair marked, under 5 mm",
+  "aurora_t1_t1c_flair volume (log)",
+  "share of experts marking",
+  "size (log mm)",
+  "3 T scan",
+  "radiation before",
+  "resection cavity"
+ ],
+ "intercept": 3.1335,
+ "weights": {
+  "qtim marked": 0.8426,
+  "qtim marked, under 5 mm": -0.0807,
+  "qtim volume (log)": 0.6572,
+  "nnunet24 marked": 0.5076,
+  "nnunet24 marked, under 5 mm": 0.144,
+  "nnunet24 volume (log)": -0.0692,
+  "brats23_1 marked": 0.1145,
+  "brats23_1 marked, under 5 mm": 0.2178,
+  "brats23_1 volume (log)": 0.2871,
+  "aurora marked": 0.5281,
+  "aurora marked, under 5 mm": -0.2824,
+  "aurora volume (log)": -0.1043,
+  "aurora_t1_t1c_flair marked": -0.894,
+  "aurora_t1_t1c_flair marked, under 5 mm": 0.3575,
+  "aurora_t1_t1c_flair volume (log)": 0.5952,
+  "share of experts marking": 0.3081,
+  "size (log mm)": -0.054,
+  "3 T scan": 0.0719,
+  "radiation before": -0.1793,
+  "resection cavity": -0.2693
+ },
+ "mean": [
+  0.811301,
+  0.333689,
+  3.309386,
+  0.621535,
+  0.182303,
+  2.626288,
+  0.721748,
+  0.25693,
+  2.989023,
+  0.244136,
+  0.003198,
+  1.309546,
+  0.334755,
+  0.077825,
+  1.446243,
+  0.546695,
+  1.905746,
+  0.801706,
+  0.179104,
+  0.192964
+ ],
+ "sd": [
+  0.39127,
+  0.47153,
+  2.266189,
+  0.485004,
+  0.386094,
+  2.511652,
+  0.448138,
+  0.43694,
+  2.437986,
+  0.429574,
+  0.056463,
+  2.492949,
+  0.471905,
+  0.267896,
+  2.478448,
+  0.280524,
+  0.616981,
+  0.398715,
+  0.38344,
+  0.394625
+ ],
+ "threshold": 0.6847,
+ "trust": {
+  "qtim": {
+   "under 5 mm": 0.9333,
+   "5 to under 10 mm": 0.9839,
+   "10 mm or more": 0.9929
+  },
+  "nnunet24": {
+   "under 5 mm": 0.9422,
+   "5 to under 10 mm": 0.9856,
+   "10 mm or more": 0.9928
+  },
+  "brats23_1": {
+   "under 5 mm": 0.9218,
+   "5 to under 10 mm": 0.9801,
+   "10 mm or more": 0.9928
+  },
+  "aurora": {
+   "under 5 mm": 0.4,
+   "5 to under 10 mm": 0.9725,
+   "10 mm or more": 0.9752
+  },
+  "aurora_t1_t1c_flair": {
+   "under 5 mm": 0.3067,
+   "5 to under 10 mm": 0.7117,
+   "10 mm or more": 0.8507
+  }
+ },
+ "expert_names": {
+  "qtim": "QTIM Brain-Mets-Seg",
+  "nnunet24": "nnU-Net BraTS 2024",
+  "brats23_1": "BraTS-METS 2023 winner",
+  "aurora": "AURORA, contrast T1",
+  "aurora_t1_t1c_flair": "AURORA, three sequences"
+ }
+}

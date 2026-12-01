@@ -1,0 +1,18 @@
+{
+ "review": "monthly check of readers' corrections",
+ "date": "2026-11-30",
+ "scheduled_review_day": false,
+ "next_review_day": "2026-12-07",
+ "corrections_on_file": 0,
+ "readers": {},
+ "from_an_empty_scan": 0,
+ "labels": 0,
+ "label_snapshot": "e3b0c44298fc",
+ "label_folder": "results/curated/e3b0c44298fc",
+ "waiting_for_a_second_reader": 0,
+ "needs_adjudication": [],
+ "set_aside": 0,
+ "run_due": false,
+ "why": "0 new curated scans; a run needs 50",
+ "action": "none"
+}

@@ -1,0 +1,68 @@
+{
+ "job": "lesionledger-personal-20261201-034005-mlg5xlarge",
+ "checked_here": {
+  "checkpoint_came_back_intact": true,
+  "checkpoint_is_not_the_published_file": true,
+  "optimizer_moved_the_published_weights": true,
+  "base_unchanged": true,
+  "strict_reload_gives_the_same_answer": true,
+  "inference_differs_from_the_base": true
+ },
+ "all_passed": true,
+ "reader": "test-synthetic-reader-A",
+ "synthetic": true,
+ "label_set": "ca18e186102a",
+ "scans": [
+  "BMETS0105_02"
+ ],
+ "base": {
+  "file": "MIC-DKFZ/nnUNet_brats2024-met@9e94a8a2/Dataset087_BraTS2024_Task04_BrainMetastases/nnUNetTrainer__nnUNetPlans__3d_fullres/fold_all/checkpoint_final.safetensors",
+  "md5": "0b7381b30af21b16fd801be2dd8ad1ad",
+  "sha256_before": "6c35060e150680bc295a42e4935ddf01132a54462d1a045e08c11dc9508c6957",
+  "sha256_after": "6c35060e150680bc295a42e4935ddf01132a54462d1a045e08c11dc9508c6957",
+  "unchanged": true,
+  "weights_loaded": 98,
+  "new_head": [
+   "decoder.seg_layers.0.weight",
+   "decoder.seg_layers.0.bias",
+   "decoder.seg_layers.1.weight",
+   "decoder.seg_layers.1.bias",
+   "decoder.seg_layers.2.weight",
+   "decoder.seg_layers.2.bias",
+   "decoder.seg_layers.3.weight",
+   "decoder.seg_layers.3.bias",
+   "decoder.seg_layers.4.weight",
+   "decoder.seg_layers.4.bias"
+  ]
+ },
+ "training": {
+  "optimizer_steps": 3,
+  "loss_per_step": [
+   2.29611,
+   2.24856,
+   2.18011
+  ],
+  "seconds": 0.9,
+  "device": "NVIDIA A10G",
+  "tensors_changed": 284,
+  "shared_tensors_changed": 282,
+  "of_tensors": 292
+ },
+ "checkpoint": {
+  "file": "checkpoint_test-synthetic-reader-A_c9a03bf9dc.pth",
+  "sha256": "c9a03bf9dc7264e574e8e31661c9b771c113898a0d2e996dbc3a4d44e4266271",
+  "bytes": 352980514,
+  "differs_from_base_file": true
+ },
+ "reload": {
+  "strict": true,
+  "max_difference_from_trained": 0.0
+ },
+ "inference": {
+  "voxels_called_lesion": 196944,
+  "label_voxels": 89,
+  "dice_with_reader_label": 0.0003,
+  "output_differs_from_base": true
+ },
+ "note": "Synthetic edits prove the plumbing only. Whether a personalised model helps a reader needs real reader sessions; none has happened."
+}
