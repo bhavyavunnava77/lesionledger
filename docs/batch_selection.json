@@ -1,0 +1,346 @@
+{
+ "rule": "batch-selection-v2",
+ "doc": "scripts/batch/select_patients.py",
+ "from": "docs/registry.json (expert annotations of all 300 patients)",
+ "eligible_patients": 131,
+ "chosen": [
+  {
+   "patient": "BMETS0193",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 8,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "2 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "field 1.5 T to 3.0 T",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0251",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 7,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 outlined again under 10 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0265",
+   "primary": "Other",
+   "scans": 4,
+   "score": 7,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0164",
+   "primary": "Other",
+   "scans": 4,
+   "score": 7,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0248",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 7,
+   "best_pair": {
+    "prior": "03",
+    "current": "04",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0063",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "radiation in between"
+    ]
+   },
+   "qualifying_pairs": 3
+  },
+  {
+   "patient": "BMETS0031",
+   "primary": "Gastrointestinal",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "field 1.5 T to 3.0 T",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 3
+  },
+  {
+   "patient": "BMETS0243",
+   "primary": "Lung",
+   "scans": 3,
+   "score": 6,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 outlined again under 10 mm",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0121",
+   "primary": "Gastrointestinal",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "field 1.5 T to 3.0 T",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0014",
+   "primary": "Melanoma",
+   "scans": 3,
+   "score": 6,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0177",
+   "primary": "Breast",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "field 1.5 T to 3.0 T",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0058",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0253",
+   "primary": "Renal",
+   "scans": 2,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "2 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "field 1.5 T to 3.0 T"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0299",
+   "primary": "Melanoma",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "field 1.5 T to 3.0 T"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0136",
+   "primary": "Breast",
+   "scans": 4,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "field 1.5 T to 3.0 T",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0073",
+   "primary": "Other",
+   "scans": 3,
+   "score": 6,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "1 first outlined 5 to under 10 mm",
+     "field 1.5 T to 3.0 T"
+    ]
+   },
+   "qualifying_pairs": 1
+  },
+  {
+   "patient": "BMETS0219",
+   "primary": "Breast",
+   "scans": 4,
+   "score": 5,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "2 first outlined under 5 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 3
+  },
+  {
+   "patient": "BMETS0122",
+   "primary": "Other",
+   "scans": 4,
+   "score": 5,
+   "best_pair": {
+    "prior": "02",
+    "current": "03",
+    "why": [
+     "3 first outlined under 5 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 3
+  },
+  {
+   "patient": "BMETS0076",
+   "primary": "Lung",
+   "scans": 4,
+   "score": 5,
+   "best_pair": {
+    "prior": "03",
+    "current": "04",
+    "why": [
+     "1 first outlined under 5 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  },
+  {
+   "patient": "BMETS0230",
+   "primary": "Lung",
+   "scans": 3,
+   "score": 5,
+   "best_pair": {
+    "prior": "01",
+    "current": "02",
+    "why": [
+     "1 first outlined under 5 mm",
+     "radiation in between",
+     "total volume fell"
+    ]
+   },
+   "qualifying_pairs": 2
+  }
+ ],
+ "scans": 74,
+ "left_out": [
+  "BMETS0099",
+  "BMETS0105",
+  "BMETS0224",
+  "BMETS0232",
+  "BMETS0245"
+ ]
+}

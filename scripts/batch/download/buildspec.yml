@@ -1,0 +1,25 @@
+# Fetches the batch's MRI files from TCIA's public Aspera package straight into the private
+# S3 bucket. Runs on AWS CodeBuild; nothing touches a laptop. Read-only on TCIA's side.
+#
+# Inputs (environment): BUCKET, PREFIX (e.g. batch/v2/scans/), PACKAGE_URL (TCIA's public link,
+# shown on the collection page), PACKAGE_ID. The file list is files.txt beside this file.
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      ruby: 3.3
+    commands:
+      - gem install --no-document aspera-cli -v 4.29.1
+      - ascli config ascp install
+  build:
+    commands:
+      - mkdir -p /tmp/pkg /tmp/out
+      # The package's own paths for the files we want: list only the folders that hold them.
+      - python3 scripts/batch/download/browse.py scripts/batch/download/files.txt > /tmp/pkg/sources.txt
+      - wc -l /tmp/pkg/sources.txt
+      - ascli faspex5 packages receive "$PACKAGE_ID" --url="$PACKAGE_URL" --sources=@lines:@file:/tmp/pkg/sources.txt --to-folder=/tmp/out --progress-bar=no
+      # Flatten into one folder, named as the models' jobs expect, and check every file arrived.
+      - find /tmp/out -name '*.nii.gz' -exec mv -n {} /tmp/out/ \;
+      - python3 scripts/batch/download/pick.py --check /tmp/out scripts/batch/download/files.txt
+      - aws s3 sync /tmp/out/ "s3://${BUCKET}/${PREFIX}" --exclude "*" --include "*.nii.gz" --only-show-errors
+      - aws s3 ls "s3://${BUCKET}/${PREFIX}" | wc -l

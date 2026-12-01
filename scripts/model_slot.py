@@ -32,7 +32,31 @@ S26 = np.ones((3, 3, 3))
 
 
 def compare(expert_tracks, model_mask, zooms):
-    """expert_tracks: label map of track ids. Returns (rows, model label map)."""
+    """expert_tracks: label map of track ids. Returns (rows, model label map).
+
+    Works inside the box around every expert and model voxel, widened by more than the 3 mm link
+    distance: every distance the rule asks about is between voxels inside it, so the answer is the
+    one the whole scan gives, at a fraction of the cost. Positions and the label map are returned
+    in the whole scan's coordinates."""
+    zooms = np.asarray(zooms, float)
+    full = np.zeros(expert_tracks.shape, np.int32)
+    fg = (expert_tracks > 0) | (model_mask > 0)
+    if not fg.any():
+        return [], full
+    pad = int(np.ceil(LINK_MM / zooms.min())) + 2
+    lo = [max(0, int(np.min(ix)) - pad) for ix in np.nonzero(fg)]
+    hi = [min(sz, int(np.max(ix)) + pad + 1) for ix, sz in zip(np.nonzero(fg), expert_tracks.shape)]
+    box = tuple(slice(a, b) for a, b in zip(lo, hi))
+    rows, lab = _compare(expert_tracks[box], model_mask[box], zooms)
+    for r in rows:
+        if "centre_voxel" in r:
+            r["centre_voxel"] = [c + a for c, a in zip(r["centre_voxel"], lo)]
+            r["image"] = r["centre_voxel"][2] + 1
+    full[box] = lab
+    return rows, full
+
+
+def _compare(expert_tracks, model_mask, zooms):
     model_lab, n = ndimage.label(model_mask > 0, structure=S26)
     vox_ml = float(np.prod(zooms)) / 1000.0
     dist, idx = ndimage.distance_transform_edt(expert_tracks == 0, sampling=zooms, return_indices=True)
@@ -44,34 +68,45 @@ def compare(expert_tracks, model_mask, zooms):
         if g:
             link.setdefault(int(m), set()).add(int(g))
     matched = {t for ts in link.values() for t in ts}
+    # Per lesion, only its own bounding box is read: the same numbers as whole-volume masks, without
+    # one pass over the whole scan per lesion (a scan can hold dozens).
+    e_size = np.bincount(expert_tracks.ravel())
+    m_size = np.bincount(model_lab.ravel(), minlength=n + 1)
+    e_box = ndimage.find_objects(expert_tracks)
     rows = []
     for t in (int(v) for v in np.unique(expert_tracks) if v):
-        e = expert_tracks == t
+        sl = e_box[t - 1]
+        e = expert_tracks[sl] == t
         parts = sorted(m for m, ts in link.items() if t in ts)
-        both = np.isin(model_lab, parts) if parts else np.zeros_like(e)
-        dice = 2 * float((e & both).sum()) / float(e.sum() + both.sum()) if parts else None
-        rows.append({"lesion": f"L{t}", "status": "both" if t in matched else "expert_only", "expert_ml": round(float(e.sum()) * vox_ml, 4),
-                     "model_ml": round(float(both.sum()) * vox_ml, 4) if parts else None, "dice": round(dice, 3) if dice is not None else None})
+        inside = int((e & np.isin(model_lab[sl], parts)).sum()) if parts else 0
+        both_sum = int(m_size[parts].sum()) if parts else 0
+        dice = 2 * float(inside) / float(e_size[t] + both_sum) if parts else None
+        rows.append({"lesion": f"L{t}", "status": "both" if t in matched else "expert_only", "expert_ml": round(float(e_size[t]) * vox_ml, 4),
+                     "model_ml": round(float(both_sum) * vox_ml, 4) if parts else None, "dice": round(dice, 3) if dice is not None else None})
+    m_box = ndimage.find_objects(model_lab)
     for m in range(1, n + 1):
         if m not in link:
-            mask = model_lab == m
-            c = [int(round(v)) for v in ndimage.center_of_mass(mask)]
-            rows.append({"lesion": f"M{m}", "status": "model_only", "expert_ml": None, "model_ml": round(float(mask.sum()) * vox_ml, 4), "dice": None, "centre_voxel": c, "image": c[2] + 1})
+            sl = m_box[m - 1]
+            mask = model_lab[sl] == m
+            c = [int(round(v + s.start)) for v, s in zip(ndimage.center_of_mass(mask), sl)]
+            rows.append({"lesion": f"M{m}", "status": "model_only", "expert_ml": None, "model_ml": round(float(m_size[m]) * vox_ml, 4), "dice": None, "centre_voxel": c, "image": c[2] + 1})
     return rows, model_lab
 
 
-def run(project, patient, scan, mask_path, model, version):
+def run(project, patient, scan, mask_path, model, version, key=""):
+    """`key` names a further model's files (02_model_<key>.json); the first model run has none."""
+    tag = f"_{key}" if key else ""
     d = Path(project) / "webdata/ucsd" / patient
     ref = nib.load(str(d / f"{scan}_lesions.nii.gz"))
     pred = nib.load(str(mask_path))
     if pred.shape != ref.shape or not np.allclose(pred.affine, ref.affine, atol=1e-3):
         sys.exit("The model's mask is not on the scan's grid. Resample it to the scan before comparing.")
     rows, lab = compare(np.asarray(ref.dataobj).astype(np.int64), np.asarray(pred.dataobj), np.array(ref.header.get_zooms()[:3], float))
-    out = {"model": model, "version": version, "ran_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "patient": patient, "scan": scan,
+    out = {"model": model, "key": key, "version": version, "ran_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "patient": patient, "scan": scan,
            "counts": {k: sum(r["status"] == k for r in rows) for k in ("both", "expert_only", "model_only")}, "lesions": rows,
            "note": "Outlines from a research model. Agreement with the expert annotation is not accuracy: check whether the model was trained on these scans before quoting it."}
-    (d / f"{scan}_model.json").write_text(json.dumps(out, indent=1))
-    nib.save(nib.Nifti1Image(lab.astype(np.uint16), ref.affine), str(d / f"{scan}_model_lesions.nii.gz"))
+    (d / f"{scan}_model{tag}.json").write_text(json.dumps(out, indent=1))
+    nib.save(nib.Nifti1Image(lab.astype(np.uint16), ref.affine), str(d / f"{scan}_model{tag}_lesions.nii.gz"))
     print(json.dumps(out["counts"]))
 
 
@@ -100,6 +135,6 @@ if __name__ == "__main__":
     else:
         a = argparse.ArgumentParser()
         a.add_argument("project"); a.add_argument("patient"); a.add_argument("scan"); a.add_argument("mask")
-        a.add_argument("--model", required=True); a.add_argument("--version", required=True)
+        a.add_argument("--model", required=True); a.add_argument("--version", required=True); a.add_argument("--key", default="")
         x = a.parse_args()
-        run(x.project, x.patient, x.scan, x.mask, x.model, x.version)
+        run(x.project, x.patient, x.scan, x.mask, x.model, x.version, x.key)
