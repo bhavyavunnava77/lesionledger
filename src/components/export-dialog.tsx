@@ -3,19 +3,26 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, Send, X } from "lucide-react";
-import type { Case } from "@/lib/domain/types";
-import type { Decision } from "@/lib/domain/draft";
+import type { Case, ModelCall, ModelScan } from "@/lib/domain/types";
+import type { Decision, OutlineRecord } from "@/lib/domain/draft";
 import type { Row } from "@/lib/domain/ledger";
 import type { Lookback } from "@/lib/domain/lookback";
 import { accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
 import { scanOf, type Standards } from "@/lib/domain/standards";
+import { fmtSeconds, type Reading } from "@/lib/domain/timing";
 
 // What leaves the workstation for other systems: the findings the reader accepted, the
 // reader's decisions on each outline, and the standard files for the current scan.
 
 type Props = {
   c: Case; standards: Standards | null; prior: string; current: string; rows: Row[];
-  decisions: Record<number, Decision>; lookbacks: Record<number, Lookback>; draft: string; draftComplete: boolean; outlineSource: string; onClose: () => void;
+  decisions: Record<number, Decision>; outlines?: Record<number, OutlineRecord>; lookbacks: Record<number, Lookback>; draft: string; draftComplete: boolean; outlineSource: string; onClose: () => void;
+  /** The label the reader typed for their record, and the clock for this pair of scans. */
+  reader: string; onReader: (label: string) => void; reading: () => Reading;
+  /** The model that ran on this scan as a second reader, with the reader's calls on its extra marks. */
+  second: { models: ModelScan[]; calls: Record<string, ModelCall> } | null;
+  /** The study arm, when this is a study read. */
+  study?: { arm: "hidden" | "shown" } | null;
 };
 
 function save(name: string, data: unknown) {
@@ -27,12 +34,35 @@ function save(name: string, data: unknown) {
 
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
-export function ExportDialog({ c, standards, prior, current, rows, decisions, lookbacks, draft, draftComplete, outlineSource, onClose }: Props) {
+export function ExportDialog({ c, standards, prior, current, rows, decisions, outlines, lookbacks, draft, draftComplete, outlineSource, reader, onReader, reading, second, study, onClose }: Props) {
+  // Read once, when the dialog opens: the time on this pair of scans so far.
+  const [spent] = useState(() => reading().seconds);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [sent, setSent] = useState<Record<string, string>>({});
+  // What the server holds when asked again: the round trip, proved by reading, not by a status code.
+  const [back, setBack] = useState<string | null>(null);
+  // One read on the server, asked for by the reader: is the key accepted today?
+  const [answer, setAnswer] = useState<string | null>(null);
+  const checkKey = () => {
+    setAnswer("Asking the server.");
+    fetch("/api/siim?check=1").then((r) => r.json()).then((d) => setAnswer(d.check?.detail ?? "No key on this computer.")).catch(() => setAnswer("The check did not go through."));
+  };
   const scan = scanOf(standards, current);
   const good = useMemo(() => accepted(rows, decisions), [rows, decisions]);
-  const decided = rows.filter((r) => decisions[r.id]).length;
+  const readBack = () => {
+    setBack("Reading back.");
+    const firstAccepted = good[0]?.label;
+    fetch("/api/siim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "readback", patient: c.id, tp: current, lesion: firstAccepted }) })
+      .then((r) => r.json())
+      .then((r: { ok: boolean; detail: string; dicom?: { modality: string; instances: number }[]; trackingUidInReport?: boolean | null; observations?: number | null }) => setBack([
+        r.detail,
+        r.dicom?.length ? `DICOM on the server: ${r.dicom.map((d) => `${d.modality} ${d.instances}`).join(", ")}.` : "",
+        r.trackingUidInReport == null ? "" : r.trackingUidInReport ? "The measurement report there still carries the lesion's tracking UID." : "The tracking UID was not found in the report there.",
+        r.observations == null ? "" : `FHIR Observations found by that tracking UID: ${r.observations}.`,
+      ].filter(Boolean).join(" ")))
+      .catch(() => setBack("The read-back did not go through."));
+  };
+  const decided = rows.filter((r) => decisions[r.id] || outlines?.[r.id]).length;
   const base = `${c.id}_scan${Number(current)}`;
 
   useEffect(() => {
@@ -43,7 +73,7 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, lo
     return () => { live = false; window.removeEventListener("keydown", esc); };
   }, [onClose]);
 
-  const input = () => ({ c, standards: standards!, prior, current, rows, decisions, lookbacks, outlineSource, at: new Date().toISOString() });
+  const input = () => ({ c, standards: standards!, prior, current, rows, decisions, outlines, lookbacks, outlineSource, at: new Date().toISOString() });
   const bundle = () => fhirBundle({ ...input(), draft: draftComplete ? draft : null });
   const post = async (key: string, body: unknown) => {
     setSent((s) => ({ ...s, [key]: "Sending" }));
@@ -98,6 +128,10 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, lo
                 <Link className="btn btn-quiet" href={`/case/${c.id}/standards`}>See what is inside</Link>
               </div>
               {sent.dicom ? <p role="status" className="mt-2 text-[12.5px] text-ink-2">{sent.dicom}</p> : null}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button className="btn btn-quiet" disabled={!connected} onClick={readBack}>Read it back from the server</button>
+              </div>
+              {back ? <p role="status" aria-label="Read back" className="mt-1.5 text-[12.5px] leading-snug text-ink-2">{back}</p> : null}
             </section>
 
             <section className="rounded-xl bg-black/30 p-3.5 ring-1 ring-edge">
@@ -105,13 +139,22 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, lo
               <p className="mt-1 text-[13px] leading-snug text-ink-2">
                 {decided ? `${decided} decision${decided === 1 ? "" : "s"}: where you agreed with an outline, where you did not, and what you marked on a look back.` : "No decisions yet."} A record for whoever maintains the source of the outlines. It does not change any model.
               </p>
-              <div className="mt-2.5"><button className="btn" disabled={!decided} onClick={() => save(`${base}_review.json`, reviewRecord(input()))}><Download size={14} aria-hidden />Download review record</button></div>
+              <p className="mt-1.5 text-[13px] leading-snug text-ink-2">It also holds your reading time on these two scans ({fmtSeconds(spent)} so far, counted while you are active on this page) and the time on each lesion.</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-[13px] text-ink-2">Reader label
+                  <input value={reader} onChange={(e) => onReader(e.target.value)} maxLength={60} placeholder="for example Reader A" className="h-9 w-[190px] rounded-lg bg-black/40 px-2.5 text-[13.5px] text-ink ring-1 ring-edge placeholder:text-ink-3 focus:ring-ice" />
+                </label>
+                <button className="btn" disabled={!decided} onClick={() => save(`${base}_review${reader.trim() ? `_${reader.trim().replace(/[^A-Za-z0-9]+/g, "-")}` : ""}.json`, reviewRecord({ ...input(), reader, reading: reading(), second, study }))}><Download size={14} aria-hidden />Download review record</button>
+                <Link className="btn btn-quiet" href="/agreement">Compare two readers</Link>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-snug text-ink-3">There is no sign-in, so the label is whatever you type. Use a label, not a name.{second ? ` The record also holds what ${second.models.map((m) => m.model).join(" and ")} outlined on this scan and your calls on the extra marks.` : ""}</p>
             </section>
 
             <p className="text-[12px] leading-snug text-ink-3">
               {connected == null ? "Checking for a hackathon server key." : connected
                 ? "A hackathon server key is on this computer. Sending writes to a shared server that is wiped every night."
-                : "Sending is off: there is no hackathon server key on this computer. Sending has not been tried against the real server yet."}
+                : "Sending is off: there is no hackathon server key on this computer."}
+              {connected ? <> <button className="underline decoration-dotted underline-offset-2 hover:text-ink" onClick={checkKey}>Check the key</button>{answer ? <span role="status"> {answer}</span> : null}</> : null}
             </p>
           </div>
         )}

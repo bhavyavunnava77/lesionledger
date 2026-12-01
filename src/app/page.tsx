@@ -8,7 +8,7 @@ import { compare } from "@/lib/domain/ledger";
 import { ai, expert, reader } from "@/lib/domain/sources";
 import { caseIndex, followUpCase, standardsFor } from "@/lib/server/cases";
 import { registry } from "@/lib/server/registry";
-import { lookbackEvidence } from "@/lib/server/evidence";
+import { lookbackEvidence, modelRun } from "@/lib/server/evidence";
 import "./site.css";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,8 @@ const TOOLS: { keys: string[]; title: string; text: string }[] = [
 ];
 
 export default async function Site() {
-  const [index, evidence, lead, std] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105"), standardsFor("BMETS0105")]);
+  const [index, evidence, lead, std, run] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105"), standardsFor("BMETS0105"), modelRun()]);
+  const size = (name: string) => run?.bySize.find((b) => b.name === name);
   const reg = await registry(index.ucsd.map((x) => x.id));
   const pair = lead ? { prior: lead.scans[0].tp, current: lead.scans[1].tp } : null;
   const rows = lead && pair ? compare(lead, pair.prior, pair.current) : [];
@@ -44,6 +45,7 @@ export default async function Site() {
           <Link href="/" className="flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
           <div className="ml-auto hidden items-center gap-6 text-[14px] text-ink-2 md:flex">
             <a href="#how" className="hover:text-ink">How it reads</a>
+            {run ? <a href="#second" className="hover:text-ink">Second readers</a> : null}
             <a href="#identity" className="hover:text-ink">Lesion identity</a>
             <a href="#evidence" className="hover:text-ink">Why it matters</a>
             <a href="#sources" className="hover:text-ink">Sources</a>
@@ -86,8 +88,8 @@ export default async function Site() {
           <section id="evidence" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-16 lg:px-10 lg:py-24">
             <h2 className="text-[14px] font-medium text-ink-3">Why it matters, counted on {n(evidence.patients)} patients{reg ? ` and ${n(reg.totals.lesions)} lesions` : ""}</h2>
             <div className="mt-6 grid gap-10 lg:grid-cols-2 lg:gap-16">
-              <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where the total lesion volume fell, a lesion appeared that had never been outlined before.</p>
-              <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan alone had been outlined on an older one, in {evidence.patientsHit} of {evidence.patientsWithThree} patients with three or more scans.</p>
+              <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where the total lesion volume fell, a lesion appeared that had never been outlined before.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">In {evidence.sizes.fellAtLeastSmall} of them the new lesion was {evidence.sizes.smallMm} mm or more; in {evidence.sizes.fellSolid}, with no stronger scanner and no surgery in between. In the other {evidence.sizes.fellAllSmall} every new lesion was under {evidence.sizes.smallMm} mm, which the response criteria treat as equivocal until a later scan confirms it.</span> : null}</p>
+              <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan alone had been outlined on an older one, in {evidence.patientsHit} of {evidence.patientsWithThree} patients with three or more scans.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">{evidence.sizes.backAtLeastSmall} of them measured {evidence.sizes.smallMm} mm or more, and {evidence.sizes.backLarger} came back larger than they had ever been ({evidence.sizes.backLargerPatients} patients). {evidence.sizes.backAfterRadiation} followed radiation, where regrowth can be recurrence or treatment effect.</span> : null}</p>
             </div>
             <p className="mt-8 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-3">
               Counted from the expert annotations of the whole UCSD-BMETS-Longitudinal collection, with lesions matched between scans by overlap within {evidence.linkMm} mm (the second figure stays between {evidence.range[0].toFixed(1)}% and {evidence.range[1].toFixed(1)}% from 2 to 5 mm). These are patterns in annotations, not counts of lesions a radiologist missed: a lesion can respond to treatment, stop being outlined and recur, and falling volume includes surgery.
@@ -115,7 +117,7 @@ export default async function Site() {
               <div className="lg:order-none">
                 <p className="step-no">2</p>
                 <h3 className="mt-2 text-[26px] leading-tight">Account for every change in the draft</h3>
-                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">The draft impression is checked against the ledger. One click jumps both scans to the lesion it leaves out. Confirm it, mark it uncertain, or say it is not new. A confirmed finding becomes a sentence that links back to its images, built only from measured values.</p>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">The draft impression is checked against the ledger. One click jumps both scans to the lesion it leaves out. Confirm it, mark it uncertain, or say it is not new. A confirmed finding becomes a sentence that links back to its images, built only from measured values. If you write the sentence yourself, Claude proposes which lesion it describes, rules show where your words and the measurements differ, and the link counts only when you accept it.</p>
               </div>
             </li>
             <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)] lg:gap-14">
@@ -136,6 +138,30 @@ export default async function Site() {
             </li>
           </ol>
         </section>
+
+        {/* After the reader has committed: the models, and a way to correct them. Shown only when a model has really run. */}
+        {run ? (
+          <section id="second" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pt-20 lg:px-10 lg:pt-28">
+            <h2 className="section-title max-w-[20ch]">You commit first. Then the models speak.</h2>
+            <p className="lede mt-6 max-w-[66ch]">A second opinion is only worth having if it cannot steer the first. So the research models stay hidden until you have decided on every change. Then you see what each one outlined, with the lesions they disagree on first.</p>
+            <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-10">
+              <div>
+                <Shot src="/site/second-reader.webp" alt="The second readers panel: two research models, a lesion that came back which one model outlined and the other did not, and the places only a model marked with the reader's call on each." />
+                <h3 className="mt-5 text-[21px] leading-tight">{run.more.length ? "Two models, and where they disagree" : "A model as a second reader"}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
+                  {run.between ? <>On the {run.patients} demo patients the models differ on {run.between.disagree} of {run.between.lesions} lesions. Which answer you get depends on which model you ask, so the app shows both and asks you. </> : null}
+                  Each model draws its outline as a ring of its own colour, and your call on every extra mark is kept.
+                </p>
+              </div>
+              <div>
+                <Shot src="/site/trainer.webp" alt="The trainer: one scan with a model's outline as an editable red layer, tools to add by loop, brush or a click that grows, tools to take out, a clock, and the list of regions in the outline." />
+                <h3 className="mt-5 text-[21px] leading-tight">Correct the model, and your time counts</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">A model&apos;s outline opens in its own window as a layer you can change: a loop, a brush, a click that grows through the lesion, one click to take a false mark out. The correction is timed and kept. Two readers must agree before it becomes a training label.</p>
+                <Link href="/models" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See every model and what it took to be shown</Link>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* The identity: what following every lesion gives beyond one read. */}
         <section id="identity" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-20 lg:px-10 lg:py-28">
@@ -187,7 +213,9 @@ export default async function Site() {
             {[
               { tag: expert("UCSD"), text: "An outline supplied with the scans and approved by a neuroradiologist. Every size in the ledger is measured on it." },
               { tag: reader("01", 120), text: "Your own mark, placed during a look back, before any annotation is shown." },
-              { tag: ai(), text: "The model layer. Nothing is drawn for it until it has really run on that scan." },
+              run
+                ? { tag: ai({ model: run.model, version: run.version, ran_at: run.ranAt }), text: `${run.more.length ? `One of ${run.more.length + 1} research models` : "A research model"} run on the ${run.patients} demo patients as second readers. They stay hidden until the reader has made their own decisions, and they never change the ledger.` }
+                : { tag: ai(), text: "The model layer. Nothing is drawn for it until it has really run on that scan." },
             ].map((x, i) => (
               <li key={i} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:gap-5">
                 <span className="shrink-0 sm:w-[270px]"><SourceTag source={x.tag} /></span>
@@ -202,11 +230,20 @@ export default async function Site() {
           <div className="glass grid gap-8 p-6 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] lg:gap-14 lg:p-10">
             <h2 className="section-title">What it does not do, yet.</h2>
             <ul className="space-y-4 text-[15.5px] leading-relaxed text-ink-2">
-              <li><span className="font-semibold text-ink">It does not find lesions.</span> Today every lesion comes from the expert annotations supplied with the data. A published research model is planned for the model layer and is shown as not run.</li>
+              {run ? (
+                <li><span className="font-semibold text-ink">It does not find lesions, and the models we ran as second readers disagree.</span> The ledger is built from the expert annotations. On the {run.patients} demo patients, {run.model} outlined {size("10 mm or more")?.both} of the {size("10 mm or more")?.expert} expert lesions of 10 mm or more, {size("5 to under 10 mm")?.both} of {size("5 to under 10 mm")?.expert} from 5 to under 10 mm, and {size("under 5 mm")?.both === 0 ? "none" : size("under 5 mm")?.both} of the {size("under 5 mm")?.expert} under 5 mm.
+                  {run.more.map((m) => { const g = (n: string) => m.bySize.find((b) => b.name === n); return <span key={m.model}> {m.model} outlined {g("10 mm or more")?.both} of {g("10 mm or more")?.expert}, {g("5 to under 10 mm")?.both} of {g("5 to under 10 mm")?.expert} and {g("under 5 mm")?.both} of {g("under 5 mm")?.expert}.</span>; })}
+                  {run.between ? <span> The models differ on {run.between.disagree} of the {run.between.lesions} lesions, and neither outlined {run.between.none}.</span> : null} This is agreement with one expert&apos;s outlines on hand-picked cases, not accuracy. Those outlines began as a neural network&apos;s first pass, so a network of the same family may agree with them more than an unrelated one.</li>
+              ) : (
+                <li><span className="font-semibold text-ink">It does not find lesions.</span> Today every lesion comes from the expert annotations supplied with the data. A published research model is planned for the model layer and is shown as not run.</li>
+              )}
               <li><span className="font-semibold text-ink">The draft reports are written for demonstration.</span> The public collection has scans and outlines but no reports, and the app says so on each draft.</li>
               <li><span className="font-semibold text-ink">It is not a medical device.</span> It is a research prototype on public, de-identified data, and nothing here is for diagnosis or treatment.</li>
               <li><span className="font-semibold text-ink">The response summary is the imaging part only.</span> RANO-BM also needs the steroid dose, the clinical status and a confirming scan, which are not in the data.</li>
               <li><span className="font-semibold text-ink">The standard files have been read by toolkits, not by a hospital system.</span> Our own reader and an independent toolkit both rebuild the same lesion histories from them. No PACS or viewer has loaded them yet, and sending to the hackathon server has not been tried.</li>
+              <li><span className="font-semibold text-ink">A small focus is not settled here.</span> The app shows T1 before and after contrast, and FLAIR. A reader would also want diffusion and susceptibility images, which the collection has and the app does not load yet. Slice thickness is not in the source files, so the app cannot show it.</li>
+              <li><span className="font-semibold text-ink">It does not know which lesions were treated.</span> The collection records that radiation was given between two scans, not where. A lesion that grows back after radiation can be recurrence or treatment effect, and the app says so without choosing.</li>
+              <li><span className="font-semibold text-ink">Claude translates words; it never measures or counts.</span> It proposes which of the reader&apos;s sentences describes which lesion, and it turns a plain-language question about the registry into a filter. Rules do every measurement and every count, and the filter is shown back in plain words. It does not look at images or write report text. Both uses have been tried on our own sentences and questions, not on real reports.</li>
               <li><span className="font-semibold text-ink">Lesion matching is a rule, not a reader.</span> Lesions are matched across scans by overlap within a few millimetres; that rule has not been checked against a radiologist.</li>
             </ul>
           </div>

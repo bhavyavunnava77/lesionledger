@@ -1,4 +1,4 @@
-import { fmtMm, type Context, type Row } from "./ledger";
+import { fmtMm, scanNo, type Context, type Row } from "./ledger";
 import { earliestMark, type Lookback } from "./lookback";
 
 // The sign-off check: does the draft impression account for every lesion that is new,
@@ -10,7 +10,16 @@ import { earliestMark, type Lookback } from "./lookback";
 
 // "seen_before": the reader found the lesion on an earlier scan (see lookback.ts). It is
 // not new, but it still needs a line in the report.
-export type Decision = "confirmed" | "uncertain" | "seen_before" | "same_as_prior" | "not_a_lesion";
+// "limited": the lesion is real, but the comparison cannot say whether it is new (a change
+// of scanner, a missing sequence). Not the same as "uncertain", which doubts the lesion.
+export type Decision = "confirmed" | "limited" | "uncertain" | "seen_before" | "same_as_prior" | "not_a_lesion";
+
+// A flagged lesion gets two calls, never merged: is today's outline right (accept, edit or
+// reject it), and when did the focus first appear (the Decision above). A reader can accept
+// the outline and still be unsure when the focus appeared. Rejecting the outline means "not
+// a lesion", which also answers the second question.
+export type OutlineCall = "accepted" | "edited" | "rejected";
+export type OutlineRecord = { call: OutlineCall; at: string; via: "ledger" | "guide" };
 export type Coverage = "linked" | "general" | "unaddressed" | "contradicts" | "set_aside";
 
 export type Sentence = { text: string; start: number; end: number; lesions: number[] };
@@ -42,14 +51,19 @@ export function claims(draft: string) {
   };
 }
 
-export type Check = { row: Row; coverage: Coverage; decision: Decision | null };
+/** `linkedBy` is set when the lesion is in the draft through a sentence the reader accepted as describing it. */
+export type Check = { row: Row; coverage: Coverage; decision: Decision | null; linkedBy?: "reader_link"; issues?: string[] };
+/** A sentence the reader accepted as describing a lesion (see link.ts). */
+export type AcceptedLink = { sentence: string; issues: string[] };
 
-export function check(draft: string, rows: Row[], decisions: Record<number, Decision>): Check[] {
+export function check(draft: string, rows: Row[], decisions: Record<number, Decision>, links: Record<number, AcceptedLink> = {}): Check[] {
   const c = claims(draft);
   return rows.filter((r) => r.needsAccount).map((row) => {
     const decision = decisions[row.id] ?? null;
     if (decision === "same_as_prior" || decision === "not_a_lesion") return { row, decision, coverage: "set_aside" as const };
     if (c.named.has(row.id)) return { row, decision, coverage: "linked" as const };
+    const link = links[row.id];
+    if (link && draft.includes(link.sentence)) return { row, decision, coverage: "linked" as const, linkedBy: "reader_link" as const, issues: link.issues };
     const isNew = row.change === "new" || row.change === "reappeared";
     if (isNew && c.deniesNew && decision === "confirmed") return { row, decision, coverage: "contradicts" as const };
     if (isNew ? c.mentionsNew : c.mentionsGrowth) return { row, decision, coverage: "general" as const };
@@ -68,17 +82,27 @@ export function sentenceFor(row: Row, decision: Decision, ctx: Context, lb?: Loo
   const kind = e.enhancing_ml > 0 ? "enhancing focus" : "focus";
   const stronger = ctx.fieldChange && ctx.fieldChange.to > ctx.fieldChange.from ? ctx.fieldChange : null;
   const field = stronger && row.small ? ` Field strength changed from ${stronger.from} T to ${stronger.to} T, which may account for its visibility.` : "";
+  if (row.change === "larger" && decision === "limited") return `Lesion ${where} measures ${fmtMm(e.diameter_mm)}, previously ${fmtMm(row.prior!.diameter_mm)} ${ref}. Comparison is limited${stronger ? ` by the change from ${stronger.from} T to ${stronger.to} T` : ""}, so whether it has grown cannot be determined.`;
+  if (row.change === "larger" && decision === "uncertain") return `Lesion ${where} measures ${fmtMm(e.diameter_mm)}, previously ${fmtMm(row.prior!.diameter_mm)} ${ref}; whether this is true growth is uncertain.`;
   if (row.change === "larger") return `Lesion ${where} increased from ${fmtMm(row.prior!.diameter_mm)} to ${fmtMm(e.diameter_mm)} ${ref}.`;
-  // After a look back, the reader's verdict on timing sets the wording.
+  // Radiation since the lesion was first seen: a lesion that comes back may be treatment effect.
+  const treated = row.radiationSince.length ? " Radiation was given since it was first seen, so recurrence and treatment effect are both possible." : "";
+  // After a look back, the reader's verdict on timing sets the wording. Seen on the scan just
+  // before: it was already there. Seen on an older scan only: it went away and came back,
+  // which is a recurrence at a known site, not a lesion that was overlooked.
   if (lb?.verdict === "prior_correlate") {
     const tp = earliestMark(lb);
-    if (tp) return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, visible in retrospect on scan ${Number(tp)} (image ${lb.marks[tp][2] + 1}).`;
+    if (tp && lb.marks[ctx.prior.tp]) return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, visible in retrospect on scan ${Number(tp)} (image ${lb.marks[tp][2] + 1}).`;
+    if (tp) return `Recurrent ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}: present on scan ${Number(tp)} (image ${lb.marks[tp][2] + 1}), not seen on the prior examination.${treated}`;
   }
   if (lb?.verdict === "no_correlate") return `New ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, with no correlate on ${earlier === 1 ? "the earlier examination" : `the ${earlier} earlier examinations`}.${field}`;
-  if (lb?.verdict === "limited") return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}. Comparison with the earlier ${earlier === 1 ? "examination" : "examinations"} is limited${stronger ? ` by the change from ${stronger.from} T to ${stronger.to} T` : ""}, so whether it is new cannot be determined.`;
+  if (lb?.verdict === "limited" || decision === "limited") return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}. Comparison with the earlier ${earlier === 1 ? "examination" : "examinations"} is limited${stronger ? ` by the change from ${stronger.from} T to ${stronger.to} T` : ""}, so whether it is new cannot be determined.`;
   if (decision === "seen_before") return `${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, visible in retrospect on an earlier examination.`;
   if (decision === "uncertain") return `Indeterminate ${fmtMm(e.diameter_mm)} ${kind} ${where}, not clearly present on the prior examination ${ref}.${field}`;
-  if (row.change === "reappeared") return `${fmtMm(e.diameter_mm)} ${kind} ${where}, not seen on the prior examination but present earlier ${ref}.`;
+  if (row.change === "reappeared") {
+    const last = row.seenEarlier[row.seenEarlier.length - 1];
+    return `Recurrent ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}, at the site of a lesion that measured ${fmtMm(row.track.scans[last].diameter_mm)} on scan ${scanNo(last)} and was not seen on the prior examination.${treated}`;
+  }
   return `New ${fmtMm(e.diameter_mm)} ${kind} ${where} ${ref}.${field}`;
 }
 
@@ -88,6 +112,8 @@ export type ReviseOptions = {
   inserted?: Record<number, string>;
   /** How many scans came before the current one. */
   earlier?: number;
+  /** Sentences of the reader's own that they accepted as describing a lesion: no second sentence is added for those. */
+  links?: Record<number, AcceptedLink>;
 };
 
 /**
@@ -104,7 +130,8 @@ export function revise(draft: string, rows: Row[], decisions: Record<number, Dec
   const inserted: Record<number, string> = {};
   for (const row of rows.filter((r) => r.needsAccount)) {
     const d = decisions[row.id];
-    if (!d || named.has(row.id)) continue;
+    const link = opts.links?.[row.id];
+    if (!d || named.has(row.id) || (link && text.includes(link.sentence))) continue;
     const s = sentenceFor(row, d, ctx, opts.lookbacks?.[row.id], opts.earlier ?? 1);
     if (s) { inserted[row.id] = s; added.push(row.id); }
   }

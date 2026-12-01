@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Niivue } from "@niivue/niivue";
 import { ArrowLeft, Check as CheckIcon, CircleAlert, Eye, Link2, Link2Off, MapPin } from "lucide-react";
 import type { Case, Vec3 } from "@/lib/domain/types";
-import { fmtMm, scanNo, type Context, type Row } from "@/lib/domain/ledger";
+import { fmtMm, scanList, scanNo, type Context, type Row } from "@/lib/domain/ledger";
 import { earlierScans, earliestMark, markDistanceMm, outlineFact, type Lookback, type Verdict } from "@/lib/domain/lookback";
 import { ScanView, type Lut, type ScanHandle } from "./scan-view";
 import { CHANGE, rgb } from "./status";
@@ -35,7 +35,7 @@ type Props = {
 };
 
 const VERDICTS: { id: Verdict; title: string; hint: string }[] = [
-  { id: "prior_correlate", title: "Visible on an earlier scan", hint: "Mark it on that scan first." },
+  { id: "prior_correlate", title: "Visible on an earlier scan", hint: "Mark it on every scan where you see it." },
   { id: "no_correlate", title: "No visible correlate on the earlier scans", hint: "Seen now, not seen before." },
   { id: "limited", title: "Comparison limited", hint: "The earlier scans cannot settle it." },
 ];
@@ -130,7 +130,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
               <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-1.5 p-2.5 text-[12px]">
                 {isCur ? (
                   <>
-                    <p className="pointer-events-none flex items-center gap-1.5 rounded-md bg-black/60 px-1.5 py-0.5 backdrop-blur"><span className="inline-block size-2 rounded-full" style={{ background: hex }} /><span className="tnum font-semibold">{row.label}</span><span className="tnum text-ink-2">{fmtMm(e.diameter_mm)}</span></p>
+                    <p className="pointer-events-none flex items-center gap-1.5 rounded-md bg-black/60 px-1.5 py-0.5 backdrop-blur"><span className="inline-block size-2 rounded-full" style={{ background: hex }} /><span className="tnum font-semibold">{row.label}</span><span className="tnum text-ink-2">{fmtMm(e.diameter_mm)}</span><span className="text-ink-2">· focus under review</span></p>
                     <SourceTag source={expert("UCSD")} onDark className="pointer-events-none" />
                   </>
                 ) : m ? (
@@ -156,6 +156,8 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
         </p>
         {ctx.fieldChange ? <p className="mt-2 flex gap-1.5 text-[12.5px] leading-snug"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />Scanner changed from {ctx.fieldChange.from} T to {ctx.fieldChange.to} T between the prior and current scans.</p> : null}
 
+        {row.radiationSince.length ? <p className="mt-2 flex gap-1.5 text-[12.5px] leading-snug"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />Radiation was given before scan {scanList(row.radiationSince)}. Which lesions were treated is not recorded.</p> : null}
+
         <button className="btn mt-3 h-8 self-start text-[12.5px]" aria-pressed={linked} onClick={() => { link(!linked); setLinked(!linked); }} title="Turn off to scroll one scan on its own and adjust the alignment">
           {linked ? <Link2 size={14} aria-hidden /> : <Link2Off size={14} aria-hidden />}{linked ? "Scans scroll together" : "Scans scroll separately"}
         </button>
@@ -172,7 +174,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
                   <span className={`mt-[3px] grid size-4 shrink-0 place-items-center rounded-full ring-1 ${on ? "bg-ice ring-ice" : "ring-edge-strong"}`}>{on ? <CheckIcon size={11} className="text-[#06101f]" aria-hidden /> : null}</span>
                   <span>
                     <span className="block text-[13.5px] font-semibold">{v.title}{v.id === "prior_correlate" && first ? <span className="tnum font-normal text-ink-2"> (scan {scanNo(first)})</span> : null}</span>
-                    <span className="block text-[12px] text-ink-3">{v.hint}</span>
+                    <span className="block text-[12px] text-ink-3">{v.id === "prior_correlate" && first && earlier.length > 1 && !value.marks[ctx.prior.tp] ? `Not marked on scan ${scanNo(ctx.prior.tp)}, the one just before: the draft will call it recurrent at a known site.` : v.hint}</span>
                   </span>
                 </button>
               );
@@ -215,7 +217,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
 
         {evidence ? (
           <p className="mt-auto border-t border-edge pt-3 text-[12px] leading-snug text-ink-3">
-            Why look further back: across this collection, <span className="tnum font-semibold text-ink-2">{evidence.hits.toLocaleString("en-US")} of {evidence.eligible.toLocaleString("en-US")}</span> lesions that looked new against the previous scan alone had an expert annotation on an older scan (<span className="tnum">{evidence.patientsHit} of {evidence.patientsWithThree}</span> patients with three or more scans). This is a pattern in the annotations, not a count of missed lesions.
+            Why look further back: across this collection, <span className="tnum font-semibold text-ink-2">{evidence.hits.toLocaleString("en-US")} of {evidence.eligible.toLocaleString("en-US")}</span> lesions that looked new against the previous scan alone had an expert annotation on an older scan (<span className="tnum">{evidence.patientsHit} of {evidence.patientsWithThree}</span> patients with three or more scans).{evidence.sizes ? ` ${evidence.sizes.backAtLeastSmall} of them measured ${evidence.sizes.smallMm} mm or more, and ${evidence.sizes.backLarger} came back larger than they had ever been.` : ""} This is a pattern in the annotations, not a count of missed lesions.
           </p>
         ) : null}
       </aside>

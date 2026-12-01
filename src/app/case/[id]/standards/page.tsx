@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SignoffHook } from "@/components/signoff-hook";
 import { CaseNav } from "@/components/case-nav";
 import { Mark } from "@/components/mark";
 import { fmtMm } from "@/lib/domain/ledger";
@@ -55,6 +56,8 @@ export default async function StandardsPage({ params }: { params: Promise<{ id: 
             </p>
           ) : null}
           {s.problems.length ? <ul className="glass list-disc px-8 py-3 text-[13.5px] text-new">{s.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+
+          <SignoffHook caseId={c.id} scans={s.scans.map((x) => ({ tp: x.tp, uid: x.study_uid }))} />
 
           <section className="glass overflow-hidden" aria-label="Lesion histories rebuilt from the reports">
             <div className="px-4 pb-2 pt-3.5">

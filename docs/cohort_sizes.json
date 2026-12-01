@@ -1,0 +1,36 @@
+{
+ "source": "docs/registry.json",
+ "small_mm": 5.0,
+ "measurable_mm": 10.0,
+ "larger_rule": {
+  "mm": 3.0,
+  "pct": 20.0
+ },
+ "back": {
+  "lesions": 153,
+  "patients": 36,
+  "at_least_small_mm": 58,
+  "patients_at_least_small_mm": 15,
+  "at_least_measurable_mm": 12,
+  "larger_than_ever": 23,
+  "patients_larger_than_ever": 7,
+  "radiation_since_first_seen": 90,
+  "larger_than_ever_after_radiation": 3
+ },
+ "fell_with_new": {
+  "pairs_volume_fell": 430,
+  "pairs": 110,
+  "patients": 88,
+  "largest_at_least_small_mm": 35,
+  "largest_at_least_measurable_mm": 10,
+  "all_under_small_mm": 75,
+  "field_went_up": 27,
+  "new_cavity": 10,
+  "radiation_between": 57,
+  "at_least_small_mm_same_field_no_surgery": 21,
+  "patients_at_least_small_mm_same_field_no_surgery": 21,
+  "first_time_lesions": 403,
+  "first_time_lesions_under_small_mm": 343
+ },
+ "agrees_with_cohort_pattern": true
+}

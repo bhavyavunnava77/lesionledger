@@ -8,8 +8,24 @@ const lanAddresses = Object.values(networkInterfaces())
   .flat()
   .flatMap((a) => (a && a.family === "IPv4" && !a.internal ? [a.address] : []));
 
+// Headers a browser honours on every page: no MIME sniffing, no framing by other sites,
+// no referrer details across sites, and none of the device features this app never uses.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // A research prototype: search engines are asked not to list any copy of it.
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
+
 const nextConfig: NextConfig = {
+  // A production build can be made beside a running dev server: NEXT_DIST_DIR=.next-build npm run build
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   devIndicators: false,
+  poweredByHeader: false,
+  headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   allowedDevOrigins: lanAddresses,
   turbopack: {
     root: process.cwd(),

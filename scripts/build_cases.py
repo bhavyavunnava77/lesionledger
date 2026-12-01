@@ -269,6 +269,14 @@ def build_ucsd(root, out_root):
             save_crop(t1d[tp], affine, lo, hi, out / f"{tp}_t1c.nii.gz", np.int16)
             fl = np.asarray(ras(raw / f"{pid}_{tp}-t2f.nii.gz").dataobj)
             save_crop(fl, affine, lo, hi, out / f"{tp}_t2f.nii.gz", np.int16)
+            # T1 before contrast, where it has been downloaded: a reader needs it to tell enhancement
+            # from tissue that is bright before contrast (blood, melanin, fat).
+            pre_path = raw / f"{pid}_{tp}-t1n.nii.gz"
+            pre = np.asarray(ras(pre_path).dataobj) if pre_path.exists() else None
+            if pre is not None:
+                if pre.shape != t1d[tp].shape:
+                    raise SystemExit(f"{pre_path.name}: grid {pre.shape} differs from the contrast T1 {t1d[tp].shape}")
+                save_crop(pre, affine, lo, hi, out / f"{tp}_t1n.nii.gz", np.int16)
             months = None
             try:
                 months = round((float(ages[i]) - float(ages[0])) * 12)
@@ -282,6 +290,7 @@ def build_ucsd(root, out_root):
                 "radiation_before": (c.get(rt_cols[i - 1]) == "Yes") if i > 0 else (c.get("Radiation before first MRI") == "Yes"),
                 "window_t1c": window(t1d[tp]),
                 "window_t2f": window(fl),
+                "window_t1n": window(pre) if pre is not None else None,
                 "has_cavity": bool((segd[tp] == CAVITY).any()),
                 "total_ml": round(sum(t["scans"][tp]["volume_ml"] for t in tracks if tp in t["scans"]), 3),
                 "lesions": sum(1 for t in tracks if tp in t["scans"]),

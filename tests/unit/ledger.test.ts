@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { cautions, compare, context } from "@/lib/domain/ledger";
+import { cautions, compare, context, scanList } from "@/lib/domain/ledger";
 import { check, claims, numbersComeFrom, open, revise, sentenceFor, sentences } from "@/lib/domain/draft";
 import { earlierScans, markDistanceMm, outlineFact, type Lookback } from "@/lib/domain/lookback";
 import { ai, expert, reader, sourceDetail, sourceLabel } from "@/lib/domain/sources";
@@ -102,6 +102,44 @@ describe("checking the draft", () => {
   it("rejects wording with a number the ledger never gave", () => {
     expect(numbersComeFrom("New 3.8 mm focus (L3, image 42).", "3.8 3 42").ok).toBe(true);
     expect(numbersComeFrom("New 5 mm focus (L3).", "3.8 3 42").stray).toEqual(["5"]);
+  });
+});
+
+describe("a lesion that comes back or grows after radiation", () => {
+  // Radiation was given before scan 2. Comparing scan 2 with scan 3, none lies between the pair.
+  const rows = compare(CASE, "02", "03");
+  const ctx = context(CASE, "02", "03");
+  const by = (id: number) => rows.find((x) => x.id === id)!;
+
+  it("counts radiation since the lesion was first seen, not only between the two scans", () => {
+    expect(ctx.radiationBetween).toBe(false);
+    expect(by(4).radiationSince).toEqual(["02"]); // on scan 1, gone on scan 2, back on scan 3
+    expect(by(1).radiationSince).toEqual(["02"]); // regrew from 6 to 11 mm
+    expect(by(3).radiationSince).toEqual([]); // first seen on scan 2, after that radiation
+    expect(compare(CASE, "01", "02").find((x) => x.id === 3)!.radiationSince).toEqual([]);
+  });
+
+  it("warns of treatment effect for the returning lesion and the regrowing one", () => {
+    const back = cautions(by(4), ctx);
+    expect(back[0]).toMatch(/^Radiation was given before scan 2, after this lesion was first seen\. Growth at a treated site can be recurrence or treatment effect\./);
+    expect(back[1]).toBe("Outlined on scan 1 (up to 6.0 mm), not on the prior scan. A known site, not a new one.");
+    expect(cautions(by(1), ctx)[0]).toMatch(/recurrence or treatment effect/);
+  });
+
+  it("writes the returning lesion as recurrent at a known site and names the radiation", () => {
+    expect(sentenceFor(by(4), "confirmed", ctx)).toBe("Recurrent 6.5 mm enhancing focus on the right (L4, image 42), at the site of a lesion that measured 6.0 mm on scan 1 and was not seen on the prior examination. Radiation was given since it was first seen, so recurrence and treatment effect are both possible.");
+    // Marked on scan 1 only, not on the scan just before: it went away and came back.
+    const lb: Lookback = { verdict: "prior_correlate", marks: { "01": [1, 1, 7] }, revealed: false };
+    expect(sentenceFor(by(4), "seen_before", ctx, lb, 2)).toBe("Recurrent 6.5 mm enhancing focus on the right (L4, image 42): present on scan 1 (image 8), not seen on the prior examination. Radiation was given since it was first seen, so recurrence and treatment effect are both possible.");
+  });
+
+  it("says when a diameter spans separate parts", () => {
+    const split = compare({ ...CASE, tracks: [{ id: 9, scans: { "02": entry(6), "03": entry(11, { parts: 2 }) }, cavity_at: {} }] }, "02", "03")[0];
+    expect(cautions(split, ctx).at(-1)).toMatch(/2 separate parts.*measured across them/);
+  });
+
+  it("lists scans in words", () => {
+    expect([scanList(["02"]), scanList(["02", "03"]), scanList(["01", "02", "04"])]).toEqual(["2", "2 and 3", "1, 2 and 4"]);
   });
 });
 

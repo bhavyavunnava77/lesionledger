@@ -6,6 +6,7 @@ import { accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
 import { caseResponse, respond } from "@/lib/domain/response";
 import type { Standards } from "@/lib/domain/standards";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
+import { refusal, sameOrigin } from "@/lib/server/siim";
 
 const entry = (d: number, extra: Partial<ScanEntry> = {}): ScanEntry => ({ volume_ml: 0.5, enhancing_ml: 0.01, diameter_mm: d, voxels: 10, parts: 1, centroid_vox: [10, 10, 10], centroid_mm: [0, 0, 0], axial_slice: 41, side: "right", ...extra });
 const scan = (tp: string): ScanMeta => ({ tp, field_strength_t: 3, scanner: "GE", months_from_first: Number(tp) * 3, radiation_before: false, window_t1c: [0, 1], window_t2f: [0, 1], has_cavity: false, total_ml: 1, lesions: 1 });
@@ -71,6 +72,60 @@ describe("exporting what the reader accepted", () => {
     expect(r.counts).toEqual({ agree: 1, disagree: 1, unsure: 1 });
     expect(r.items.find((i) => i.lesion === "L3")).toMatchObject({ agreement: "disagree", tracking_uid: "1.2.3.9.3", image: 42 });
     expect(r.note).toMatch(/does not change any model/);
+  });
+
+  it("carries the reader's label, the reading time and the model version, when there are any", () => {
+    const plain = reviewRecord({ ...input, decisions: { 2: "confirmed" } });
+    expect(plain).toMatchObject({ reader: "Reader at this workstation (not signed in)", reader_label_given: false, reading_time: null, outline_model: null });
+    expect(plain.items[0].active_seconds).toBeNull();
+    const timed = reviewRecord({ ...input, decisions: { 2: "confirmed", 3: "not_a_lesion" }, reader: "  Reader A ", reading: { seconds: 95, lesions: { 2: 40 }, lookBack: { 2: 12 } } });
+    expect(timed).toMatchObject({ reader: "Reader A", reader_label_given: true, record_version: 2 });
+    expect(timed.reading_time).toEqual({ active_seconds: 95, rule: "Seconds with the page on screen and input in the last 30 seconds." });
+    expect(timed.items.find((i) => i.lesion === "L2")).toMatchObject({ active_seconds: 40, look_back_seconds: 12 });
+    expect(timed.items.find((i) => i.lesion === "L3")).toMatchObject({ active_seconds: 0, look_back_seconds: 0 });
+    // A model that ran beside the expert is a second reader: the outlines the reader judged stay the expert's.
+    const model = { model: "Some model", version: "1.2", ran_at: "2026-11-30 18:00 UTC", counts: { both: 1, expert_only: 1, model_only: 1 }, note: "",
+      lesions: [{ lesion: "L2", status: "both" as const, expert_ml: 0.5, model_ml: 0.4, dice: 0.7 }, { lesion: "L3", status: "expert_only" as const, expert_ml: 0.02, model_ml: null, dice: null },
+        { lesion: "M1", status: "model_only" as const, expert_ml: null, model_ml: 0.03, dice: null, centre_voxel: [5, 6, 7] as [number, number, number], image: 8 }] };
+    const ran = reviewRecord({ ...input, decisions: { 2: "confirmed", 3: "confirmed" }, second: { models: [model, { ...model, model: "Other model", key: "other" }], calls: { M1: "not_a_lesion", "other:M1": "real" } } });
+    expect(ran.second_readers.map((r) => [r.model, r.model_only[0].reader_call])).toEqual([["Some model", "not_a_lesion"], ["Other model", "real"]]);
+    expect(ran.items.find((i) => i.lesion === "L3")!.model_statuses).toEqual({ "Some model": "expert_only", "Other model": "expert_only" });
+    expect(ran.outline_model).toBeNull();
+    expect(ran.second_reader).toMatchObject({ model: "Some model", version: "1.2", shown_only_after_the_readers_decisions: true, counts: { both: 1, expert_only: 1, model_only: 1 } });
+    expect(ran.second_reader!.model_only).toEqual([{ id: "M1", image: 8, centre_voxel: [5, 6, 7], model_ml: 0.03, reader_call: "not_a_lesion" }]);
+    expect(ran.items.map((i) => [i.lesion, i.model_status])).toEqual(expect.arrayContaining([["L2", "both"], ["L3", "expert_only"]]));
+    expect(plain.second_reader).toBeNull();
+    expect(plain.items[0].model_status).toBeNull();
+  });
+});
+
+describe("what may be sent to the hackathon server with our key", () => {
+  let n = 0;
+  const input = { c: CASE, standards: STANDARDS, prior: "01", current: "02", rows: compare(CASE, "01", "02"), lookbacks: {}, outlineSource: "Expert annotation · UCSD", at: "2026-11-27T00:00:00Z", uuid: () => `send-${++n}` };
+  const good = () => fhirBundle({ ...input, decisions: { 2: "confirmed", 3: "not_a_lesion" }, draft: "New 4.0 mm focus on the left (L2, image 42)." });
+  it("lets the app's own export through", () => {
+    expect(refusal(good())).toBeNull();
+  });
+  it("refuses a delete, an update, or a record type the export does not write", () => {
+    const del = JSON.parse(JSON.stringify(good()));
+    del.entry[0].request.method = "DELETE";
+    expect(refusal(del)).toMatch(/only create/);
+    const put = JSON.parse(JSON.stringify(good()));
+    put.entry[0].request = { method: "PUT", url: `${put.entry[0].resource.resourceType}/123` };
+    expect(refusal(put)).toMatch(/only create/);
+    const other = JSON.parse(JSON.stringify(good()));
+    other.entry[0].resource = { resourceType: "MedicationRequest" };
+    other.entry[0].request = { method: "POST", url: "MedicationRequest" };
+    expect(refusal(other)).toMatch(/does not send/);
+    expect(refusal({ resourceType: "Bundle", type: "batch", entry: [] })).toMatch(/Not a transaction/);
+    expect(refusal(null)).toMatch(/Not a transaction/);
+  });
+  it("accepts a send only from this app's own pages", () => {
+    const req = (h: Record<string, string>) => new Request("http://localhost:3130/api/siim", { method: "POST", headers: h });
+    expect(sameOrigin(req({ origin: "http://localhost:3130", host: "localhost:3130", "sec-fetch-site": "same-origin" }))).toBe(true);
+    expect(sameOrigin(req({ origin: "https://example.org", host: "localhost:3130", "sec-fetch-site": "cross-site" }))).toBe(false);
+    expect(sameOrigin(req({ origin: "https://example.org", host: "localhost:3130" }))).toBe(false);
+    expect(sameOrigin(req({ host: "localhost:3130" }))).toBe(false); // no origin: not a browser page of ours
   });
 });
 

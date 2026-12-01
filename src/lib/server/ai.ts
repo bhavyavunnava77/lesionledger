@@ -37,7 +37,8 @@ const TIMEOUT_MS = Number(process.env.LESIONLEDGER_AI_TIMEOUT_MS ?? 90_000);
 type Client = { messages: Anthropic["messages"] };
 function client(provider: Provider): Client {
   if (provider === "bedrock") return new AnthropicBedrockMantle({ timeout: TIMEOUT_MS, maxRetries: 1 }) as unknown as Client;
-  return new Anthropic({ timeout: TIMEOUT_MS, maxRetries: 1 });
+  // The address is fixed here so a stray ANTHROPIC_BASE_URL in the shell cannot send the key elsewhere.
+  return new Anthropic({ baseURL: process.env.LESIONLEDGER_ANTHROPIC_URL || "https://api.anthropic.com", timeout: TIMEOUT_MS, maxRetries: 1 });
 }
 
 export type StructuredOutcome<T> =

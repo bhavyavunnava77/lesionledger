@@ -105,3 +105,19 @@ button, a, [role="button"], input, textarea, select { outline: none; }
   .attention { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* A sentence the reader's decision just wrote into the draft: lit for a moment, then at rest. */
+@keyframes just-added { from { background: rgb(169 200 255 / 0.5); box-shadow: 0 0 0 2px rgb(169 200 255 / 0.7); } }
+.just-added { animation: just-added 1.6s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .just-added { animation: none; } }
+
+/* The report: a sheet of paper inside the dark room, so it prints as it looks. */
+.paper { background: #f7f8fb; color: #0f1626; box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.9); }
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .report-layer { position: static !important; overflow: visible !important; background: #fff !important; backdrop-filter: none !important; }
+  .paper { box-shadow: none; background: #fff; }
+  .paper img { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

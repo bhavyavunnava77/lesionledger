@@ -195,7 +195,7 @@ export default function Brain3D({ meshUrl, distance = 320, frames, ...rest }: Pr
               <span className="flex gap-1" aria-hidden>{frames!.map((_, i) => <span key={i} className={`size-1.5 rounded-full ${i === frame ? "bg-ice" : "bg-white/25"}`} />)}</span>
             </span>
           ) : null}
-          <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setFrame(playing ? null : 0)} aria-pressed={playing}>{playing ? "Stop" : "Play all scans"}</button>
+          <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setFrame(playing ? null : 0)} aria-pressed={playing}>{playing ? "Stop" : "Play the scans"}</button>
         </div>
       ) : null}
     </div>

@@ -1,8 +1,9 @@
-import type { Case } from "./types";
-import type { Decision } from "./draft";
+import type { Case, ModelCall, ModelScan } from "./types";
+import type { Decision, OutlineRecord } from "./draft";
 import type { Row } from "./ledger";
 import type { Lookback } from "./lookback";
 import { SOP, scanOf, trackingUid, type Standards } from "./standards";
+import { TIME_RULE, type Reading } from "./timing";
 
 // What leaves the workstation. Two files, both built only from what is on the screen:
 //
@@ -22,7 +23,7 @@ const DICOM_UID = "urn:dicom:uid";
 const oid = (uid: string) => `urn:oid:${uid}`;
 
 /** Decisions that say "this lesion is real and belongs in the record". */
-export const ACCEPTED: Decision[] = ["confirmed", "seen_before", "same_as_prior"];
+export const ACCEPTED: Decision[] = ["confirmed", "limited", "seen_before", "same_as_prior"];
 export const accepted = (rows: Row[], decisions: Record<number, Decision>) => rows.filter((r) => r.current && ACCEPTED.includes(decisions[r.id]));
 
 export type ExportInput = {
@@ -32,6 +33,8 @@ export type ExportInput = {
   current: string;
   rows: Row[];
   decisions: Record<number, Decision>;
+  /** The reader's call on today's outline (accepted, edited, rejected), kept apart from the call on when it appeared. */
+  outlines?: Record<number, OutlineRecord>;
   lookbacks: Record<number, Lookback>;
   /** The draft impression, included only when it accounts for every change. */
   draft: string | null;
@@ -45,9 +48,14 @@ type Resource = Record<string, unknown> & { resourceType: string };
 export type Bundle = { resourceType: "Bundle"; type: "transaction"; timestamp: string; entry: { fullUrl: string; resource: Resource; request: { method: "POST"; url: string; ifNoneExist?: string } }[] };
 
 const CHANGE_WORDS: Record<Row["change"], string> = {
-  new: "new since the prior scan", reappeared: "absent on the prior scan, present on an earlier one", larger: "larger", stable: "stable", smaller: "smaller", not_seen: "not seen", resected: "resected",
+  // What the outlines show. Whether a lesion is new is the reader's call, in the note.
+  new: "outlined on this scan, not on the prior scan", reappeared: "outlined on this scan and an earlier one, not on the prior scan", larger: "larger", stable: "stable", smaller: "smaller", not_seen: "not seen", resected: "resected",
 };
-const VERDICT_WORDS = { prior_correlate: "visible in retrospect on an earlier scan", no_correlate: "no correlate on earlier scans", limited: "comparison with earlier scans limited" } as const;
+const DECISION_WORDS: Record<Decision, string> = {
+  confirmed: "confirmed as described", limited: "comparison limited, so whether it is new cannot be determined", uncertain: "uncertain",
+  seen_before: "visible in retrospect on an earlier scan", same_as_prior: "not new, present on the prior scan", not_a_lesion: "not a lesion",
+};
+const VERDICT_WORDS = { prior_correlate: "seen by the reader on an earlier scan", no_correlate: "no correlate on earlier scans", limited: "comparison with earlier scans limited" } as const;
 
 export function fhirBundle(x: ExportInput): Bundle {
   const uuid = x.uuid ?? (() => crypto.randomUUID());
@@ -87,7 +95,8 @@ export function fhirBundle(x: ExportInput): Bundle {
     const tuid = trackingUid(x.standards, row.label);
     const lb = x.lookbacks[row.id];
     const decision = x.decisions[row.id];
-    const notes = [`Reader's decision: ${decision.replaceAll("_", " ")}.`];
+    const outline = x.outlines?.[row.id]?.call;
+    const notes = [...(outline ? [`Reader's call on the outline: ${outline}.`] : []), `Reader's call on when it appeared: ${DECISION_WORDS[decision]}.`];
     if (lb?.verdict) notes.push(`Blinded look back at earlier scans: ${VERDICT_WORDS[lb.verdict]}.`);
     const obs = add({
       resourceType: "Observation", status: "preliminary",
@@ -135,26 +144,73 @@ export function fhirBundle(x: ExportInput): Bundle {
 }
 
 export type Agreement = "agree" | "disagree" | "unsure";
-const AGREEMENT: Record<Decision, Agreement> = { confirmed: "agree", seen_before: "agree", same_as_prior: "agree", uncertain: "unsure", not_a_lesion: "disagree" };
+// The outline call, when made, is what agreement with the outline means: an edit is a disagreement with its shape.
+const OUTLINE_AGREEMENT: Record<OutlineRecord["call"], Agreement> = { accepted: "agree", edited: "disagree", rejected: "disagree" };
+// "Comparison limited" accepts the outline as a lesion; only its timing is open.
+const AGREEMENT: Record<Decision, Agreement> = { confirmed: "agree", limited: "agree", seen_before: "agree", same_as_prior: "agree", uncertain: "unsure", not_a_lesion: "disagree" };
 
-/** Every decision the reader made on an outline, in a form its maintainer can use. */
-export function reviewRecord(x: Omit<ExportInput, "draft" | "uuid">) {
-  const items = x.rows.filter((r) => x.decisions[r.id]).map((r) => {
+/**
+ * Every decision the reader made on an outline, in a form its maintainer can use: which
+ * outlines the reader agreed with, how long the read took, who the reader was (a label
+ * they typed, since there is no sign-in), and which model drew the outlines, if one did.
+ * Two readers' records for the same scans can be compared (agreement.ts).
+ */
+export function reviewRecord(x: Omit<ExportInput, "draft" | "uuid"> & {
+  reader?: string; reading?: Reading | null;
+  /** A model that ran on this scan as a second reader, and the reader's calls on the places only it outlined. */
+  second?: { models: ModelScan[]; calls: Record<string, ModelCall> } | null;
+  /** The study arm this read was made in (study.ts), when it was a study read. */
+  study?: { arm: "hidden" | "shown" } | null;
+}) {
+  const readers = (x.second?.models ?? []).map((m) => ({
+    model: m.model, version: m.version, ran_at: m.ran_at,
+    shown_only_after_the_readers_decisions: true,
+    counts: m.counts,
+    model_only: m.lesions.filter((l) => l.status === "model_only").map((l) => ({ id: l.lesion, image: l.image ?? null, centre_voxel: l.centre_voxel ?? null, model_ml: l.model_ml, reader_call: x.second!.calls[m.key ? `${m.key}:${l.lesion}` : l.lesion] ?? null })),
+  }));
+  const label = x.reader?.trim().slice(0, 60) ?? "";
+  const byLesion = new Map((x.second?.models[0]?.lesions ?? []).map((l) => [l.lesion, l]));
+  const items = x.rows.filter((r) => x.decisions[r.id] || x.outlines?.[r.id]).map((r) => {
+    const outline = x.outlines?.[r.id] ?? null;
     const e = r.current ?? r.prior!;
     const lb = x.lookbacks[r.id];
     return {
-      lesion: r.label, tracking_uid: trackingUid(x.standards, r.label), change: r.change,
-      decision: x.decisions[r.id], agreement: AGREEMENT[x.decisions[r.id]],
+      lesion: r.label, tracking_uid: trackingUid(x.standards, r.label), change: r.change, flagged: r.needsAccount,
+      /** Today's outline: accepted, edited or rejected. Agreement with the outline comes from this call when it is made. */
+      outline_call: outline ? { call: outline.call, at: outline.at } : null,
+      /** When the focus appeared: the reader's separate call. Null when not made. */
+      decision: x.decisions[r.id] ?? null,
+      agreement: (outline ? OUTLINE_AGREEMENT[outline.call] : AGREEMENT[x.decisions[r.id]]) as Agreement,
       diameter_mm: e.diameter_mm, volume_ml: e.volume_ml, image: e.axial_slice + 1, centre_voxel: e.centroid_vox,
       look_back: lb?.verdict ? { verdict: lb.verdict, marks: lb.marks, outlines_shown_after_verdict: lb.revealed } : null,
+      /** Whether the second reader (a model) outlined this lesion too; null when no model ran. */
+      model_status: byLesion.get(r.label)?.status ?? null,
+      /** The same, for every model that ran, by model name. */
+      model_statuses: x.second ? Object.fromEntries(x.second.models.map((m) => [m.model, m.lesions.find((l) => l.lesion === r.label)?.status ?? null])) : null,
+      active_seconds: x.reading ? x.reading.lesions[r.id] ?? 0 : null,
+      look_back_seconds: x.reading ? x.reading.lookBack[r.id] ?? 0 : null,
     };
   });
   return {
-    record: "outline review", app: APP, recorded_at: x.at,
+    record: "outline review", record_version: 2, app: APP, recorded_at: x.at,
     patient: x.c.id, prior_scan: Number(x.prior), current_scan: Number(x.current),
     study_uid: scanOf(x.standards, x.current)?.study_uid ?? null,
     outline_source: x.outlineSource,
-    reader: "Reader at this workstation (not signed in)",
+    /** The model that drew the outlines the reader judged. Null here: the ledger's outlines are the expert's. */
+    outline_model: null as { model: string; version: string; ran_at: string } | null,
+    /**
+     * A model that ran on this scan as a second reader. It was hidden until the reader had
+     * decided on every change, so `items` are not influenced by it. `model_only` is the
+     * feedback for the model's maintainer: what the reader said about its extra marks.
+     */
+    second_reader: readers[0] ?? null,
+    /** Every model that ran on this scan, the first one first. */
+    second_readers: readers,
+    /** The reader study (study.ts): which arm this read was in. Null outside the study. */
+    study: x.study ? { arm: x.study.arm, models_on_screen_before_the_calls: x.study.arm === "shown", assignment: "fixed by the reader label (src/lib/domain/study.ts)" } : null,
+    reader: label || "Reader at this workstation (not signed in)",
+    reader_label_given: Boolean(label),
+    reading_time: x.reading ? { active_seconds: x.reading.seconds, rule: TIME_RULE } : null,
     counts: { agree: items.filter((i) => i.agreement === "agree").length, disagree: items.filter((i) => i.agreement === "disagree").length, unsure: items.filter((i) => i.agreement === "unsure").length },
     items,
     note: "A record of one reader's decisions. It does not change any model; retraining on it is a separate, supervised step.",

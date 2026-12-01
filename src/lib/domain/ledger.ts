@@ -28,6 +28,12 @@ export type Row = {
   small: boolean;
   /** Earlier scans (before the prior) on which this lesion was present. */
   seenEarlier: string[];
+  /**
+   * Scans preceded by radiation, after the scan on which this lesion was first present and up
+   * to the current one. Treatment effect shows months after radiation, so the pair being
+   * compared is too narrow a window. The collection does not say which lesions were treated.
+   */
+  radiationSince: string[];
   /** Lesions that need a line in the report: new, reappeared or larger. */
   needsAccount: boolean;
 };
@@ -47,7 +53,7 @@ const ORDER: Record<Change, number> = { new: 0, reappeared: 1, larger: 2, stable
 
 export function compare(c: Case, priorTp: string, currentTp: string): Row[] {
   const order = c.scans.map((s) => s.tp);
-  const pi = order.indexOf(priorTp);
+  const pi = order.indexOf(priorTp), ci = order.indexOf(currentTp);
   const rows: Row[] = [];
   for (const t of c.tracks) {
     const prior = t.scans[priorTp] ?? null;
@@ -65,7 +71,9 @@ export function compare(c: Case, priorTp: string, currentTp: string): Row[] {
       change = abs && pct >= RULES.largerPct ? "larger" : abs && pct <= -RULES.smallerPct ? "smaller" : "stable";
     }
     const small = (current ?? prior)!.diameter_mm < RULES.smallMm;
-    rows.push({ id: t.id, label: `L${t.id}`, track: t, prior, current, change, pct, small, seenEarlier, needsAccount: change === "new" || change === "reappeared" || change === "larger" });
+    const firstAt = order.findIndex((tp) => t.scans[tp]);
+    const radiationSince = c.scans.slice(firstAt + 1, ci + 1).filter((sc) => sc.radiation_before).map((sc) => sc.tp);
+    rows.push({ id: t.id, label: `L${t.id}`, track: t, prior, current, change, pct, small, seenEarlier, radiationSince, needsAccount: change === "new" || change === "reappeared" || change === "larger" });
   }
   return rows.sort((x, y) => ORDER[x.change] - ORDER[y.change] || (y.current ?? y.prior)!.diameter_mm - (x.current ?? x.prior)!.diameter_mm);
 }
@@ -95,12 +103,24 @@ export function cautions(row: Row, ctx: Context): string[] {
   } else if (row.needsAccount && ctx.fieldChange) {
     out.push(`Scanner changed from ${ctx.fieldChange.from} T to ${ctx.fieldChange.to} T between these scans.`);
   }
-  if (row.needsAccount && ctx.radiationBetween) out.push("Radiation was given between these scans. Change may be treatment effect.");
-  if (row.change === "reappeared") out.push(`Not on the prior scan, but present on scan ${row.seenEarlier.map(Number).join(" and ")}.`);
-  if (row.small && row.needsAccount) out.push(`Under ${RULES.smallMm} mm: at the limit of what the scan resolves.`);
-  if (row.current && row.current.parts > 1) out.push(`Drawn as ${row.current.parts} separate parts on the current scan.`);
+  // A lesion that grows, or comes back, after radiation: recurrence and treatment effect look alike.
+  if ((row.change === "reappeared" || row.change === "larger") && row.radiationSince.length) {
+    out.push(`Radiation was given before scan ${scanList(row.radiationSince)}, after this lesion was first seen. Growth at a treated site can be recurrence or treatment effect. The collection does not record which lesions were treated.`);
+  } else if (row.needsAccount && ctx.radiationBetween) out.push("Radiation was given between these scans. New enhancement inside a treated field can be treatment effect. The collection does not record which sites were treated.");
+  if (row.change === "reappeared") {
+    const before = Math.max(...row.seenEarlier.map((tp) => row.track.scans[tp].diameter_mm));
+    out.push(`Outlined on scan ${scanList(row.seenEarlier)} (up to ${fmtMm(before)}), not on the prior scan. A known site, not a new one.`);
+  }
+  if (row.small && row.needsAccount) out.push(`Small focus (${fmtMm((row.current ?? row.prior)!.diameter_mm)}); ${ctx.fieldChange ? "comparison is limited by the difference in technique." : "near the limit of what the scan resolves."}`);
+  if (row.current && row.current.parts > 1) out.push(`Drawn as ${row.current.parts} separate parts on the current scan. The diameter is measured across them, so it overstates the size of each part.`);
   return out;
 }
+
+/** "2", "2 and 3", "1, 2 and 3" from scan keys. */
+export const scanList = (tps: string[]) => {
+  const n = tps.map(Number);
+  return n.length < 2 ? String(n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+};
 
 export const fmtMm = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
 export const fmtMl = (v: number) => (v >= 1 ? `${v.toFixed(1)} mL` : v >= 0.1 ? `${v.toFixed(2)} mL` : `${v.toFixed(3)} mL`);

@@ -1,0 +1,16 @@
+# An allow-list: nothing enters the image unless it is named here.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!src
+!public
+!webdata
+!docs
+docs/*
+!docs/*.json
+!retrain
+retrain/*
+!retrain/registry.json
+!retrain/reviews

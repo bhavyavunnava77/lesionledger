@@ -1,0 +1,98 @@
+{
+ "model": "AURORA",
+ "version": "0.2.7 (contrast T1 only; test-time augmentation; threshold 0.5; rigid to SRI-24 and back)",
+ "ran_at": "2026-11-30 19:09 UTC",
+ "inputs": "contrast T1 only",
+ "device": "NVIDIA A10G",
+ "weights": {
+  "record": "https://zenodo.org/api/records/10557069",
+  "version": "1.0.0",
+  "files": {
+   "t1-t1c-fla_best.tar": "7610842d6b400ca332a6df0d79387b1e",
+   "t1c-o_best.tar": "5cbb214b74196c985bde38401e0474df"
+  }
+ },
+ "where": "One SageMaker GPU job (the job type AWS calls a training job; nothing was trained), us-east-2.",
+ "patients": 5,
+ "shown": {
+  "by_size": {
+   "under 5 mm": {
+    "both": 0,
+    "expert": 23
+   },
+   "5 to under 10 mm": {
+    "both": 9,
+    "expert": 19
+   },
+   "10 mm or more": {
+    "both": 15,
+    "expert": 16
+   }
+  },
+  "both": 24,
+  "expert_only": 34,
+  "model_only": 6,
+  "scans": 20,
+  "scans_with_no_model_outline": 5
+ },
+ "also_run": {
+  "inputs": "T1, contrast T1 and FLAIR",
+  "by_size": {
+   "under 5 mm": {
+    "both": 0,
+    "expert": 23
+   },
+   "5 to under 10 mm": {
+    "both": 7,
+    "expert": 19
+   },
+   "10 mm or more": {
+    "both": 14,
+    "expert": 16
+   }
+  },
+  "both": 21,
+  "expert_only": 37,
+  "model_only": 25,
+  "scans": 20,
+  "scans_with_no_model_outline": 2
+ },
+ "more_models": [
+  {
+   "key": "nnunet24",
+   "model": "nnU-Net BraTS 2024",
+   "version": "DKFZ baseline, Hugging Face MIC-DKFZ/nnUNet_brats2024-met at 9e94a8a2, nnU-Net 2.9.0 (T1, contrast T1, T2 and FLAIR; mirroring; rigid to SRI-24 and back)",
+   "ran_at": "2026-11-30 20:06 UTC",
+   "inputs": "T1, contrast T1, T2 and FLAIR",
+   "trained_on": "BraTS 2024 metastases set, treatment-naive, no UCSD data (model card)",
+   "licence": "CC BY-NC 4.0 (model card)",
+   "by_size": {
+    "under 5 mm": {
+     "both": 10,
+     "expert": 23
+    },
+    "5 to under 10 mm": {
+     "both": 14,
+     "expert": 19
+    },
+    "10 mm or more": {
+     "both": 16,
+     "expert": 16
+    }
+   },
+   "both": 40,
+   "expert_only": 18,
+   "model_only": 4,
+   "scans": 20,
+   "scans_with_no_model_outline": 1
+  }
+ ],
+ "between_models": {
+  "lesions": 58,
+  "models_disagree": 18,
+  "none_outlined": 17,
+  "all_outlined": 23
+ },
+ "why_shown": "Contrast T1 alone was the plan written before the run (docs/RESEARCH.md, section 7). It also left far fewer places outlined by the model only.",
+ "note": "Agreement with one neuroradiologist's outlines on five hand-picked patients. Not accuracy, and not a rate for the collection."
+}

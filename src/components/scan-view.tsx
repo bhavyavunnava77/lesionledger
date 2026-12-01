@@ -6,10 +6,12 @@ import type { Vec3 } from "@/lib/domain/types";
 
 // One image well: a scan with its lesion map on top, shown in radiological convention
 // (the patient's left on the viewer's right). Scroll to move through slices, click to
-// place the crosshair, right-drag to window or measure. NiiVue does the drawing.
+// place the crosshair, right-drag to window or measure. NiiVue does the drawing; the
+// orientation letters and the scale bar are drawn over it here.
 
 export type Lut = { R: number[]; G: number[]; B: number[]; A: number[]; I: number[]; labels: string[] };
 export type Overlay = "outline" | "fill" | "off";
+export type Ring = { url: string; rgb: [number, number, number]; on: boolean };
 export type ScanHandle = {
   focus: (vox: Vec3, zoom?: number, instant?: boolean) => void;
   reset: () => void;
@@ -28,6 +30,8 @@ type Props = {
   view?: "axial" | "multiplanar";
   /** A second scan on the same grid, shown in place of this one while `showAlt` is on (blink compare). */
   alt?: { image: string; window: [number, number] } | null;
+  /** Second readers' outlines (research models'), one ring each, in a colour no lesion status uses. */
+  rings?: Ring[];
   showAlt?: boolean;
   /** What a right-drag does. */
   drag?: "window" | "measure";
@@ -40,28 +44,51 @@ type Props = {
 
 const still = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", alt = null, showAlt = false, drag = "window", onReady, onSlice, onLocation, onWindow, className }, ref) {
+export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", alt = null, rings, showAlt = false, drag = "window", onReady, onSlice, onLocation, onWindow, className }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const nvRef = useRef<Niivue | null>(null);
   const modes = useRef<{ contrast: number; measurement: number; axial: number; multi: number } | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [mmPerPx, setMmPerPx] = useState<number | null>(null);
+  const measuring = useRef(0);
   const loaded = useRef("");
   const tween = useRef(0);
-  const latest = useRef({ lut, overlay, showAlt, view, drag, onReady, onSlice, onLocation, onWindow });
-  latest.current = { lut, overlay, showAlt, view, drag, onReady, onSlice, onLocation, onWindow };
+  const latest = useRef({ lut, overlay, showAlt, rings, view, drag, onReady, onSlice, onLocation, onWindow });
+  latest.current = { lut, overlay, showAlt, rings, view, drag, onReady, onSlice, onLocation, onWindow };
   const altImage = alt?.image ?? "";
+  const ringKey = (rings ?? []).map((r) => r.url).join(",");
+  const ringsOn = (rings ?? []).map((r) => (r.on ? "1" : "0")).join("");
+  // Layers, bottom to top: image, lesion map, lesion rings, the models' rings, the other scan.
+  const layers = useRef<{ rings: number[]; alt: number }>({ rings: [], alt: -1 });
 
   const paint = () => {
     const nv = nvRef.current;
     if (!nv || nv.volumes.length < 3) return;
-    const { lut, overlay, showAlt } = latest.current;
+    const { lut, overlay, showAlt, rings } = latest.current;
     if (lut) { nv.volumes[1].setColormapLabel(lut); nv.volumes[2].setColormapLabel(lut); }
-    nv.setOpacity(1, overlay === "fill" ? 0.55 : 0);
-    nv.setOpacity(2, overlay === "outline" ? 1 : 0);
+    // Opacities are set on the volumes and the layers rebuilt once: the viewer's own
+    // setOpacity rebuilds them on every call, which made a short blink arrive late.
+    nv.volumes[1].opacity = overlay === "fill" ? 0.55 : 0;
+    nv.volumes[2].opacity = overlay === "outline" ? 1 : 0;
     // The other scan sits on top of everything, outlines included, while it is shown.
-    if (nv.volumes.length > 3) nv.setOpacity(3, showAlt ? 1 : 0);
+    const at = layers.current;
+    at.rings.forEach((v, i) => { if (nv.volumes[v]) nv.volumes[v].opacity = rings?.[i]?.on ? 1 : 0; });
+    if (at.alt > 0 && nv.volumes[at.alt]) nv.volumes[at.alt].opacity = showAlt ? 1 : 0;
     nv.updateGLVolume();
   };
+  // How many millimetres one screen pixel covers, read back from the viewer itself.
+  const measure = () => {
+    const nv = nvRef.current, el = canvas.current;
+    if (!nv || !el || !nv.volumes.length || latest.current.view === "multiplanar") { setMmPerPx(null); return; }
+    const dpr = el.width / Math.max(1, el.clientWidth);
+    const cx = el.width / 2, cy = el.height / 2, span = 80 * dpr;
+    const a = nv.canvasPos2frac([cx - span / 2, cy]), b = nv.canvasPos2frac([cx + span / 2, cy]);
+    if (a[0] < 0 || b[0] < 0) { setMmPerPx(null); return; }
+    const ma = nv.frac2mm(a), mb = nv.frac2mm(b);
+    const mm = Math.hypot(ma[0] - mb[0], ma[1] - mb[1], ma[2] - mb[2]);
+    setMmPerPx(mm > 0 ? mm / 80 : null);
+  };
+  const remeasure = () => { cancelAnimationFrame(measuring.current); measuring.current = requestAnimationFrame(() => { measuring.current = requestAnimationFrame(measure); }); };
   const configure = () => {
     const nv = nvRef.current, m = modes.current;
     if (!nv || !m) return;
@@ -96,7 +123,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
       const from = [...nv.scene.pan2Dxyzmm] as number[];
       cancelAnimationFrame(tween.current);
       const set = (p: number[]) => { nv.setPan2Dxyzmm(p as never); nv.drawScene(); };
-      if (instant || still() || from.every((v, i) => Math.abs(v - to[i]) < 1e-3)) set(to);
+      if (instant || still() || from.every((v, i) => Math.abs(v - to[i]) < 1e-3)) { set(to); remeasure(); }
       else {
         // A short glide, so the eye keeps its place between two lesions.
         const t0 = performance.now(), ms = 260;
@@ -104,6 +131,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
           const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3;
           set(from.map((v, i) => v + (to[i] - v) * e));
           if (k < 1) tween.current = requestAnimationFrame(step);
+          else remeasure();
         };
         tween.current = requestAnimationFrame(step);
       }
@@ -115,6 +143,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
       cancelAnimationFrame(tween.current);
       nv.setPan2Dxyzmm([0, 0, 0, 1]);
       nv.drawScene();
+      remeasure();
     },
   }));
 
@@ -122,7 +151,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
     let dead = false;
     const load = async () => {
       const nv = nvRef.current;
-      const key = `${image}|${labels}|${edges}|${altImage}`;
+      const key = `${image}|${labels}|${edges}|${altImage}|${ringKey}`;
       if (!nv || loaded.current === key) return;
       loaded.current = key;
       setState("loading");
@@ -133,17 +162,24 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
           { url: labels, opacity: 0 },
           { url: edges, opacity: 1 },
         ];
-        if (alt) list.push({ url: alt.image, colormap: "gray", cal_min: alt.window[0], cal_max: alt.window[1], trustCalMinMax: true, opacity: 0 });
+        const at: { rings: number[]; alt: number } = { rings: [], alt: -1 };
+        const mine = latest.current.rings ?? [];
+        for (const r of mine) { at.rings.push(list.length); list.push({ url: r.url, opacity: 0 }); }
+        if (alt) { at.alt = list.length; list.push({ url: alt.image, colormap: "gray", cal_min: alt.window[0], cal_max: alt.window[1], trustCalMinMax: true, opacity: 0 }); }
         await nv.loadVolumes(list);
         if (dead || loaded.current !== key) return;
         nv.volumes[0].cal_min = win[0];
         nv.volumes[0].cal_max = win[1];
-        if (alt && nv.volumes[3]) { nv.volumes[3].cal_min = alt.window[0]; nv.volumes[3].cal_max = alt.window[1]; }
+        layers.current = at;
+        if (alt && nv.volumes[at.alt]) { nv.volumes[at.alt].cal_min = alt.window[0]; nv.volumes[at.alt].cal_max = alt.window[1]; }
+        // One value, one colour for each model's ring.
+        at.rings.forEach((v, i) => { const [r, g, b] = mine[i].rgb; nv.volumes[v]?.setColormapLabel({ R: [0, r], G: [0, g], B: [0, b], A: [0, 255], I: [0, 1], labels: ["", "model"] }); });
         if (keep) nv.scene.crosshairPos = keep as unknown as typeof nv.scene.crosshairPos;
         configure();
         paint();
         nv.createOnLocationChange();
         setState("ready");
+        remeasure();
         latest.current.onWindow?.(win[0], win[1]);
         latest.current.onReady?.(nv);
       } catch {
@@ -170,6 +206,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         multiplanarForceRender: false,
         loadingText: "",
         isResizeCanvas: true,
+        isOrientationTextVisible: false, // drawn below in HTML, larger and on all four sides
       });
       await nv.attachToCanvas(canvas.current);
       nv.onLocationChange = (data: unknown) => {
@@ -187,19 +224,48 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
     return () => {
       dead = true;
       cancelAnimationFrame(tween.current);
+      cancelAnimationFrame(measuring.current);
       nvRef.current?.cleanup();
       nvRef.current = null;
     };
     // The viewer is rebuilt when the files change; everything else repaints in place below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [image, labels, edges, altImage]);
+  }, [image, labels, edges, altImage, ringKey]);
 
-  useEffect(paint, [lut, overlay, showAlt]);
-  useEffect(configure, [view, drag]);
+  useEffect(paint, [lut, overlay, showAlt, ringsOn]);
+  useEffect(() => { configure(); remeasure(); }, [view, drag]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const ro = new ResizeObserver(remeasure);
+    ro.observe(el);
+    el.addEventListener("wheel", remeasure, { passive: true });
+    el.addEventListener("pointerup", remeasure);
+    return () => { ro.disconnect(); el.removeEventListener("wheel", remeasure); el.removeEventListener("pointerup", remeasure); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A scale bar of a round length that fits between about 45 and 130 pixels.
+  const bar = mmPerPx ? [5, 10, 20, 50, 100].map((mm) => ({ mm, px: mm / mmPerPx })).find((x) => x.px >= 45) ?? null : null;
+  const axial = view === "axial";
 
   return (
     <div className={`relative h-full w-full ${className ?? ""}`}>
       <canvas ref={canvas} className="block h-full w-full" aria-label="MRI viewer" />
+      {state === "ready" && axial ? (
+        // Orientation, as on a workstation: the patient's right is on the viewer's left.
+        <div aria-hidden className="pointer-events-none absolute inset-0 text-[11.5px] font-semibold leading-none text-white/75 [&>span]:rounded [&>span]:bg-black/55 [&>span]:px-1 [&>span]:py-0.5">
+          <span className="absolute left-1 top-1/2 -translate-y-1/2">R</span>
+          <span className="absolute right-1 top-1/2 -translate-y-1/2">L</span>
+          <span className="absolute left-1/2 top-8 -translate-x-1/2">A</span>
+          <span className="absolute bottom-9 left-1/2 -translate-x-1/2">P</span>
+        </div>
+      ) : null}
+      {state === "ready" && bar && bar.px <= 160 ? (
+        <div className="pointer-events-none absolute bottom-9 right-2 flex flex-col items-center gap-0.5 rounded bg-black/45 px-1.5 pb-1 pt-0.5" aria-label={`Scale bar: ${bar.mm >= 10 ? `${bar.mm / 10} cm` : `${bar.mm} mm`}`}>
+          <span className="tnum text-[11px] leading-none text-white/75 [text-shadow:0_0_3px_#000]">{bar.mm >= 10 ? `${bar.mm / 10} cm` : `${bar.mm} mm`}</span>
+          <span className="block h-[5px] border-x border-b border-white/80" style={{ width: Math.round(bar.px) }} />
+        </div>
+      ) : null}
       {state !== "ready" ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-[12.5px] text-ink-3">
           {state === "loading" ? "Loading scan" : "This scan could not be loaded. Check that webdata/ has been built."}

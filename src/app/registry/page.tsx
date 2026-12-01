@@ -1,6 +1,9 @@
+import { lookbackEvidence } from "@/lib/server/evidence";
 import Link from "next/link";
 import { Mark } from "@/components/mark";
+import { AskRegistry } from "@/components/ask-registry";
 import { RegistryWall } from "@/components/registry-wall";
+import { aiProvider } from "@/lib/server/ai";
 import { CALL_WORDS, type Call } from "@/lib/domain/response";
 import { caseIndex } from "@/lib/server/cases";
 import { registry } from "@/lib/server/registry";
@@ -14,11 +17,12 @@ const ORDER: Call[] = ["progression", "stable", "partial", "complete", "not_meas
 export default async function RegistryPage() {
   const index = await caseIndex();
   const r = await registry(index.ucsd.map((x) => x.id));
+  const sizes = (await lookbackEvidence())?.sizes ?? null;
   return (
     <main className="mx-auto grid max-w-[1500px] gap-6 px-4 py-5 lg:px-10">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Link href="/" className="inline-flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
-        <nav className="flex gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/registry" aria-current="page" className="font-semibold text-ink">Registry</Link><Link href="/tissue" className="hover:text-ink">Tissue</Link></nav>
+        <nav className="flex gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/registry" aria-current="page" className="font-semibold text-ink">Registry</Link><Link href="/models" className="hover:text-ink">Models</Link><Link href="/tissue" className="hover:text-ink">Tissue</Link></nav>
       </header>
 
       {!r ? (
@@ -32,7 +36,7 @@ export default async function RegistryPage() {
                 Every annotated brain metastasis in a public collection of {n(r.totals.patients)} patients and {n(r.totals.scans)} scans, given an identity and followed from scan to scan. That makes {n(r.totals.lesion_measurements)} measurements that belong to a named lesion, not to a report.
               </p>
               <p className="mt-3 max-w-[66ch] text-[14px] leading-relaxed text-ink-2">
-                <span className="font-semibold text-back">{n(r.backLesions)} times</span>, in {r.backPatients} of the {r.withThree} patients with three or more scans, a lesion was annotated again after a scan without it. Compared with the previous scan alone, each of those would read as new.
+                <span className="font-semibold text-back">{n(r.backLesions)} times</span>, in {r.backPatients} of the {r.withThree} patients with three or more scans, a lesion was annotated again after a scan without it. Compared with the previous scan alone, each of those would read as new.{sizes ? ` ${sizes.backAtLeastSmall} of them measured ${sizes.smallMm} mm or more, and ${sizes.backLarger} came back larger than they had ever been (${sizes.backLargerPatients} patients). ${sizes.backAfterRadiation} followed radiation, where a lesion that grows back can be recurrence or treatment effect.` : ""}
               </p>
             </div>
             <div className="glass px-4 py-3.5">
@@ -53,6 +57,7 @@ export default async function RegistryPage() {
             </div>
           </section>
 
+          <AskRegistry connected={aiProvider() !== "none"} />
           <RegistryWall patients={r.patients} />
 
           <p className="max-w-[92ch] text-[12px] leading-snug text-ink-3">

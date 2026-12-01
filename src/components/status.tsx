@@ -1,11 +1,12 @@
 import type { Change } from "@/lib/domain/ledger";
 
-// What a lesion did between the two scans: one colour, one shape and one word each,
-// so nothing depends on colour alone.
+// What the outlines show a lesion did between the two scans: one colour, one shape and one
+// word each, so nothing depends on colour alone. These words describe the outlines only.
+// Whether a lesion is new is the reader's conclusion (report.ts), never the outline's.
 
 export const CHANGE: Record<Change, { word: string; hex: string; text: string }> = {
-  new: { word: "New", hex: "#ff6b57", text: "text-new" },
-  reappeared: { word: "Back", hex: "#f07fc4", text: "text-back" },
+  new: { word: "First outlined", hex: "#ff6b57", text: "text-new" },
+  reappeared: { word: "Outlined again", hex: "#f07fc4", text: "text-back" },
   larger: { word: "Larger", hex: "#f0b541", text: "text-larger" },
   stable: { word: "Stable", hex: "#8f99ae", text: "text-stable" },
   smaller: { word: "Smaller", hex: "#37c6c0", text: "text-smaller" },
