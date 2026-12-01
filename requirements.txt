@@ -1,0 +1,12 @@
+# Python for the data pipeline (scripts/), the model batch (scripts/batch/) and the retraining
+# loop (retrain/), as run on a laptop. Tested with Python 3.12.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# The GPU jobs install their own packages inside their containers (scripts/aws/*, retrain/train/,
+# retrain/crossfit/, retrain/personal/). retrain/personalize.py imports torch and safetensors only
+# when it runs, so they are not needed here.
+highdicom==0.29.0
+nibabel==5.5.0
+numpy==2.5.5
+pydicom==3.0.2
+scikit-image==0.26.0
+scipy==1.18.1

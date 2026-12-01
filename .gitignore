@@ -16,3 +16,16 @@ __pycache__/
 data/
 webdata/
 results/
+
+# AWS: the bucket name belongs to one account
+scripts/aws/.bucket
+results/aws/
+scripts/aws/.job
+scripts/aws/.job_*
+.next-build/
+
+# The public copy: ids of what deploy_site.sh created in one account
+scripts/aws/.site
+scripts/aws/.site.tmp
+scripts/aws/.batch_*
+scripts/aws/.crossfit_jobs

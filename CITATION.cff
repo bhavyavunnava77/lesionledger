@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you refer to this work, please cite it as below."
+title: "LesionLedger: every brain-metastasis lesion gets an identity that follows the patient"
+type: software
+authors:
+  - given-names: Bhavyasri
+    family-names: Vunnava
+date-released: 2026-12-01
+abstract: >-
+  A reading tool for follow-up brain MRI. Each metastasis keeps one identity across a patient's
+  scans; before sign-off the draft impression is checked against every lesion that changed; the
+  reader commits first and published models are revealed after; every radiologist's corrections
+  train a curated model of their own, gated against the published models. Research prototype on
+  public, de-identified data.
+keywords:
+  - brain metastases
+  - longitudinal MRI
+  - radiology reporting
+  - lesion tracking
+  - DICOM
+  - FHIR
+license-url: "LICENSE"
+references:
+  - type: dataset
+    title: UCSD-BMETS-Longitudinal
+    doi: 10.7937/5ejb-9g94
+    authors:
+      - name: "Correia de Verdier et al."
+  - type: dataset
+    title: Brain-Mets-Lung-MRI-Path-Segs
+    doi: 10.7937/k0sm-y874
+    authors:
+      - name: "The Cancer Imaging Archive"

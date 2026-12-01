@@ -1,0 +1,17 @@
+Copyright (c) 2026 Bhavyasri Vunnava. All rights reserved.
+
+This software, its source code and its documentation are the property of Bhavyasri Vunnava.
+No licence is granted to use, copy, modify, merge, publish, distribute, sublicense or sell
+copies of it, in whole or in part, without the prior written permission of the copyright
+holder. Being able to view this repository does not grant any of these rights.
+
+Third-party data, models and libraries used by this software keep their own licences and
+terms; see NOTICE.md. Nothing in this file changes them.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+This is a research prototype. It is not a medical device and is not intended for diagnosis,
+treatment or any clinical decision.

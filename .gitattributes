@@ -1,0 +1,21 @@
+# Text is stored with LF line endings, whatever the computer that commits it.
+* text=auto eol=lf
+
+# Binary: never diffed or converted.
+*.png binary
+*.webp binary
+*.jpg binary
+*.pdf binary
+*.ico binary
+*.woff2 binary
+*.nii binary
+*.nii.gz binary
+*.dcm binary
+
+# Generated or recorded by the tools: collapsed in diffs on GitHub.
+package-lock.json linguist-generated=true
+docs/*.svg linguist-generated=true
+retrain/reviews/*.json linguist-generated=true
+retrain/mixture/*.json linguist-generated=true
+docs/registry.json linguist-generated=true
+docs/batch_scores.json linguist-generated=true
