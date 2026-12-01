@@ -1,0 +1,29 @@
+# Copies (MODE=pull) or builds (MODE=build) one model image into the private ECR repository,
+# then records what it is: digest, entrypoint, command. Runs on AWS CodeBuild (privileged).
+version: 0.2
+phases:
+  pre_build:
+    commands:
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${REPO%%/*}"
+  build:
+    commands:
+      - |
+        set -e
+        if [ "$MODE" = "pull" ]; then
+          docker pull "$SOURCE"
+          docker tag "$SOURCE" "$REPO:latest"
+        else
+          git clone --quiet "$SOURCE" /tmp/src
+          git -C /tmp/src checkout --quiet "$COMMIT"
+          # A recorded, minimal change to the source when it no longer builds as published (see mirror.sh).
+          if [ -n "${PATCH_FILE:-}" ]; then sed -i "$PATCH_EXPR" "/tmp/src/$PATCH_FILE"; git -C /tmp/src diff; fi
+          docker build -t "$REPO:latest" /tmp/src
+        fi
+      - docker push "$REPO:latest"
+      # One block: the record command holds ": ", which YAML would read as a mapping.
+      - |
+        set -e
+        docker inspect "$REPO:latest" --format '{"digest":{{json .RepoDigests}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"workdir":{{json .Config.WorkingDir}},"user":{{json .Config.User}}}' > /tmp/record.json
+        python3 -c "import json,os; r=json.load(open('/tmp/record.json')); r.update(source=os.environ['SOURCE'], commit=os.environ.get('COMMIT') or None, patch=({'file': os.environ['PATCH_FILE'], 'sed': os.environ['PATCH_EXPR']} if os.environ.get('PATCH_FILE') else None)); json.dump(r, open('/tmp/record.json','w'))"
+        cat /tmp/record.json
+        aws s3 cp /tmp/record.json "s3://${BUCKET}/images/${NAME}.json" --only-show-errors

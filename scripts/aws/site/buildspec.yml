@@ -1,0 +1,19 @@
+# Builds the public copy's image on AWS and pushes it to the private registry (ECR).
+# The source arrives as a zip from the private bucket; the display files are synced in here.
+version: 0.2
+phases:
+  pre_build:
+    commands:
+      # No env file may ride along: the image must hold no key.
+      - if ls -A | grep -E '^\.env' | grep -v '^\.env\.example$'; then echo "An env file is in the source. Refusing to build."; exit 1; fi
+      - aws s3 sync "s3://${BUCKET}/site/webdata/" webdata/ --only-show-errors
+      - test -f webdata/index.json
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${REPO%%/*}"
+  build:
+    commands:
+      - docker build -t "${REPO}:${TAG}" .
+      # The finished image is searched for the two key names before it may leave the build machine.
+      - if docker run --rm --entrypoint sh "${REPO}:${TAG}" -c 'env; ls -A /app' | grep -E 'ANTHROPIC_API_KEY|SIIM_API_KEY|^\.env'; then echo "A key or env file is in the image. Refusing to push."; exit 1; fi
+  post_build:
+    commands:
+      - docker push "${REPO}:${TAG}"
