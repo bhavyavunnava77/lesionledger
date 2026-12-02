@@ -11,7 +11,7 @@ Source: https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal/
 
 ## What the tables show (computed from the downloaded TSVs)
 - Timepoints per patient: 4 for 214 patients, 3 for 37, 2 for 49.
-- Primary: lung 113 (+1 GI + lung), breast 78, other 34, melanoma 27, GI 22, renal 17, prostate 7.
+- Primary: lung 113 (+1 GI + lung), breast 78, other 34, melanoma 27, GI 22, renal 17, prostate 7; not recorded for 1.
 - 17 patients include a normal MRI before diagnosis; 59 had resection before the first MRI.
 - Radiation between scans: 1st→2nd 127 of 300; 2nd→3rd 94 of 240; 3rd→4th 26 of 208.
 - Interval 1st→2nd MRI: median 1.2 months (10th–90th percentile 0 to 3.6).
@@ -19,7 +19,7 @@ Source: https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal/
 
 ## Not in the tables
 - Lesion counts, which pairs contain a new lesion, and per-patient folder sizes. These need the masks.
-- Average size is about 153 MB per timepoint (163 GB / 1,066), so roughly 0.6 GB for a four-timepoint patient.
+- Average size is about 153 MB per timepoint (163 GB / 1,065), so roughly 0.6 GB for a four-timepoint patient.
 - No radiology reports: any draft impression in a demo is written by the team and must be labelled illustrative.
 
 ## Five patients downloaded (26 Nov 2026, with the team lead's OK)
@@ -120,7 +120,7 @@ Two demo lesions were checked on the images (contrast T1 at the lesion's site ag
 
 What this does not show: that a PACS or viewer loads the files (none has been tried), or that the outline's algorithm label is complete (it records the dataset's own description: nnU-Net first pass, corrected by hand, approved by a neuroradiologist). The segment's long axis is our longest axial diameter, coded as SCT 103339001 "Long axis".
 
-FHIR: the Export dialog builds an R4 transaction bundle (Patient, ImagingStudy, one Observation and one Provenance per accepted finding, and a DiagnosticReport when the draft accounts for every change). Statuses are "preliminary"; nothing is "final". Sending it, or a scan's DICOM files, to the hackathon server goes through `src/lib/server/siim.ts` and needs `SIIM_API_KEY`; it has not been run against the real server.
+FHIR: the Export dialog builds an R4 transaction bundle (Patient, ImagingStudy, one Observation and one Provenance per accepted finding, and a DiagnosticReport when the draft accounts for every change). Statuses are "preliminary"; nothing is "final". Sending it, or a scan's DICOM files, to the hackathon server goes through `src/lib/server/siim.ts` and needs `SIIM_API_KEY`; it was first run against the real server on 1 Dec 2026 (below).
 
 ## Registry (27 Nov 2026)
 `scripts/registry.py` → `docs/registry.json` (20 minutes): every patient of the collection, from the annotation files alone, with each lesion's longest axial diameter and volume on every scan. 300 patients, 1,065 scans, 5,911 lesions, 10,799 lesion measurements. No patient skipped.
@@ -131,7 +131,7 @@ Read the count with care. A lesion is one connected region of the annotation. 3,
 
 ## A research model as a second reader (30 Nov 2026)
 
-One model has really run. Everything here is reproducible from `scripts/aws/` and summarised in `docs/model_run.json`.
+One model had really run at this date; a second follows below, and the later runs are listed at the end. Everything here is reproducible from `scripts/aws/` and summarised in `docs/model_run.json`.
 
 - **Model:** AURORA (`brainles-aurora` 0.2.7), weights version 1.0.0 from the authors' Zenodo record (10557069, CC BY 4.0), checked by md5. The package's own downloader fails today, because it asks Zenodo for an archive link that Zenodo no longer returns, so the run fetches the two weight files it needs one by one.
 - **Where:** one SageMaker GPU job in us-east-2 (ml.g5.xlarge, NVIDIA A10G), 1,853 billable seconds, 62 to 98 seconds per scan. AWS calls the job type a "training job". Nothing was trained.
@@ -171,7 +171,7 @@ Read this with care. The expert outlines began as an nnU-Net's first pass, corre
 
 ## A smoke test of the training job (30 Nov 2026)
 
-The retraining loop was run end to end once, on stand-in labels, to prove the code executes. Details are in `retrain/README.md`. In short: a 2-epoch fine-tune of the BraTS 2024 nnU-Net on the expert outlines of 16 scans (four patients), scored on the four scans of a held-out patient, with the gate answering "not enough test data". It is entered in the registry as a smoke test, is not shown in the app, and is not a model for use. No radiologist's correction has been trained on, because none exists.
+The retraining loop was run end to end once, on stand-in labels, to prove the code executes. Details are in `retrain/README.md`. In short: a 2-epoch fine-tune of the BraTS 2024 nnU-Net on the expert outlines of 16 scans (four patients), scored on the four scans of a held-out patient, with the gate answering "not enough test data". It is entered in the registry as a smoke test, is never shown as a second reader (its card on `/models` says "Smoke test, not for use"), and is not a model for use. No radiologist's correction has been trained on, because none exists.
 
 ## One read sent to the SIIM hackathon server and read back (1 Dec 2026, with the team lead's OK)
 
@@ -181,3 +181,13 @@ From the app's own Export screen, after a read of BMETS0105 scan 2 against scan 
 - **FHIR R4 transaction:** Patient (TCIA identifier), ImagingStudy, the accepted finding as an Observation with L17's DICOM tracking UID, the preliminary DiagnosticReport with the illustrative impression, and Provenance. Accepted.
 - **Read back** (`readBack` in `src/lib/server/siim.ts`, four reads at most, nothing written): the study's series on the server were SEG 1, MR 219, SR 1; the SR the server returned still carried L17's tracking UID; one FHIR Observation was found by searching that tracking UID.
 - The server deletes all uploads every night, so this is a record of the round trip, not something to look up later. The hackathon key expires 2 Dec 2026, 18:00 CT.
+
+## Later downloads and runs, recorded elsewhere (1 Dec 2026)
+
+Short entries only; the tables are in the documents named.
+
+- **Batch download:** the four sequences (T1, contrast T1, T2, FLAIR) of the 74 scans of 20 rule-chosen patients, 296 files, from TCIA's public package into the private S3 bucket on AWS CodeBuild. The contrast T1 of 27 of those scans is also on this computer for the demo pick and its picture sheets (`data/raw/batch/`, 324 MB). See `docs/BATCH.md` and `docs/DEMO_CASES.md`.
+- **The model batch:** five research models in six rows (AURORA in two modes) on those 74 scans. Models, method and results: `docs/BATCH.md`, `docs/batch_scores.json`.
+- **A reader's curated model, cross-fitted:** four fold jobs fine-tuned from the BraTS 2024 nnU-Net, with the expert annotation standing in for one reader; scored, gated and entered in the registry as a candidate. See `retrain/README.md`, `retrain/registry.json`.
+- **Personalisation with synthetic edits:** one job that proves the mechanism only. See `retrain/README.md`, `retrain/reviews/personalize-latest.json`.
+- **Mixture of experts:** a router fitted on a CPU from the batch's outlines; no GPU job. See `retrain/README.md`, `retrain/reviews/mixture-batch.json`.

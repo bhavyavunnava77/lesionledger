@@ -19,7 +19,7 @@ The AI outlines most of the scan. The reader sees what it left out and finishes 
 
 **What to say, and what not to say.**
 - **BMETS0063:** the field strength rose from 1.5 T to 3 T between the two scans. A tiny focus may be newly visible rather than new. The tool's comparison caution says exactly this.
-- **BMETS0031:** radiation is recorded before scans 2 and 3. The focus doubled in size by the next scan.
+- **BMETS0031:** radiation is recorded before scans 2 and 3, and the field strength rose from 1.5 T to 3 T between them. As in BMETS0063, a tiny focus may be newly visible rather than new. The focus doubled in size by the next scan.
 - **BMETS0265:**
   - The patient had a resection cavity and radiation recorded before this scan.
   - Three other models outlined this focus (nnU-Net BraTS 2024, and the BraTS-METS 2023 and 2025 winners), so this is the "the models disagree" case.
@@ -44,4 +44,6 @@ Eight scans met every other condition. In five of them the focus is barely brigh
 ## Limits
 - This is agreement with one expert team's outlines, not accuracy.
 - QTIM was run as its README asks, on contrast T1 only.
+- The anatomical descriptions (cerebellar, cortical, ring-enhancing, posterior fossa, linear enhancement along the cavity margin) come from looking at the image sheets, not from a record.
+- "Radiation before a scan" means radiation recorded between the scan before it and that scan (`radiation_since_previous_scan` in `docs/demo_pick.json`).
 - The brightness measure is the focus mean minus the mean of the brain 1.5 to 5 mm around it, divided by that brain's standard deviation. It is a screen for "can a viewer see it", not a clinical measure.
