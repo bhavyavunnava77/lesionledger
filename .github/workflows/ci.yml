@@ -20,7 +20,8 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
+      # The declarations for imported pictures and routes are generated, not committed.
+      - run: npm run typecheck
       - run: npm run lint
       - run: npm test
       - run: npm run build
