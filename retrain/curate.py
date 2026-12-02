@@ -35,7 +35,8 @@ from scipy import ndimage
 
 from .config import LINK_MM, MIN_ACTIVE_SECONDS, MIN_PAIR_DICE, MIN_READERS
 from .contract import ROOT, Correction, CuratedCase, load_corrections, write_manifest
-from .testset import is_test
+from .readers import identity
+from .testset import is_test, refuse_leak
 
 S26 = np.ones((3, 3, 3))
 SYNTHETIC = re.compile(r"^test-synthetic", re.I)
@@ -57,6 +58,24 @@ def unmatched_regions(a: np.ndarray, b: np.ndarray, zooms) -> int:
     return sum(1 for i in range(1, n + 1) if not near_b[lab == i].any())
 
 
+def apart_regions(a: np.ndarray, b: np.ndarray) -> int:
+    """Regions of `a` that share no voxel with `b`. Two readers can outline the same small focus a
+    voxel or two apart: linked by the 3 mm rule, yet with nothing in common, so a label made of
+    what both marked would lose it."""
+    lab, n = ndimage.label(a, structure=S26)
+    return sum(1 for i in range(1, n + 1) if not b[lab == i].any())
+
+
+def set_aside_reason(c: Correction, synthetic: bool = False) -> str | None:
+    """Why one reader's correction cannot be used as their outline (None when it can). The same rule
+    for a training label and for a test-patient outline a model is scored against."""
+    if c.expert_outline_shown:
+        return "the expert outline was on screen"
+    if c.active_seconds < MIN_ACTIVE_SECONDS and not synthetic:
+        return f"saved after {c.active_seconds} s"
+    return None
+
+
 def judge(masks: dict[str, np.ndarray], zooms) -> tuple[str, float | None]:
     """'agree' or the reason the readers do not."""
     lowest = None
@@ -66,6 +85,9 @@ def judge(masks: dict[str, np.ndarray], zooms) -> tuple[str, float | None]:
         missing = unmatched_regions(a, b, zooms) + unmatched_regions(b, a, zooms)
         if missing:
             return f"{ra} and {rb} differ on {missing} region{'s' if missing != 1 else ''}", dice(a, b)
+        apart = apart_regions(a, b) + apart_regions(b, a)
+        if apart:
+            return f"{ra} and {rb} outlined {apart} region{'s' if apart != 1 else ''} within {LINK_MM:g} mm of each other but with no voxel in common", dice(a, b)
         d = dice(a, b)
         if d is not None and d < MIN_PAIR_DICE:
             return f"{ra} and {rb} overlap only {d:.2f}", d
@@ -86,12 +108,15 @@ def curate(corrections: list[Correction], out_root: Path) -> dict:
         elif c.expert_outline_shown:
             set_aside.append({"patient": c.patient, "scan": c.scan, "reader": c.reader, "why": "the expert outline was on screen"})
         else:
-            by_scan[c.key][c.reader] = c  # a reader's latest correction of a scan replaces their earlier one
+            # Keyed by the person, not the label as typed: "Dr Lee" and "Dr. Lee" are one reader, and one
+            # reader's latest correction of a scan replaces their earlier one.
+            by_scan[c.key][identity(c.reader)] = c
     tmp = out_root / "_building"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     cases, waiting, adjudicate = [], [], []
-    for (patient, scan), readers in sorted(by_scan.items()):
+    for (patient, scan), people in sorted(by_scan.items()):
+        readers = {c.reader: c for c in people.values()}  # one entry per person, under the label they last typed
         if len(readers) < MIN_READERS:
             waiting.append({"patient": patient, "scan": scan, "readers": sorted(readers), "why": f"needs {MIN_READERS} readers"})
             continue
@@ -110,6 +135,7 @@ def curate(corrections: list[Correction], out_root: Path) -> dict:
         nib.save(nib.Nifti1Image(label.astype(np.uint8), first.affine), str(tmp / name))
         cases.append(CuratedCase(patient, scan, name, f"consensus of {len(readers)} readers", sorted(readers), None if lowest is None else round(lowest, 3),
                                  sum(c.started_from == "empty scan" for c in readers.values())))
+    refuse_leak({c.patient for c in cases}, "curate")  # belt and braces: no label set may hold a test patient
     manifest = write_manifest(tmp, cases, kind="reader corrections", waiting_for_a_second_reader=waiting, needs_adjudication=adjudicate, set_aside=set_aside)
     final = out_root / manifest["snapshot"]
     shutil.rmtree(final, ignore_errors=True)
@@ -126,10 +152,8 @@ def reader_set(corrections: list[Correction], reader: str, out_root: Path, synth
     for c in sorted((c for c in corrections if c.reader == reader), key=lambda c: c.recorded_at):
         if is_test(c.patient):
             set_aside.append({"patient": c.patient, "scan": c.scan, "why": "test patient: never a training label"})
-        elif c.expert_outline_shown:
-            set_aside.append({"patient": c.patient, "scan": c.scan, "why": "the expert outline was on screen"})
-        elif c.active_seconds < MIN_ACTIVE_SECONDS and not synthetic:
-            set_aside.append({"patient": c.patient, "scan": c.scan, "why": f"saved after {c.active_seconds} s"})
+        elif (why := set_aside_reason(c, synthetic)) is not None:
+            set_aside.append({"patient": c.patient, "scan": c.scan, "why": why})
         else:
             latest[c.key] = c  # the reader's latest correction of a scan replaces their earlier one
     tmp = out_root / "_building"
@@ -143,6 +167,7 @@ def reader_set(corrections: list[Correction], reader: str, out_root: Path, synth
         cases.append(CuratedCase(patient, scan, name, "synthetic edit (integration test)" if synthetic else "one reader's correction", [reader], None, int(c.started_from == "empty scan")))
     kind = ("SYNTHETIC reader edits for an integration test: they prove the plumbing and say nothing about benefit." if synthetic
             else f"reader-specific: {reader}'s own corrections, not agreed by a second reader. For that reader's model only; never the shared model.")
+    refuse_leak({c.patient for c in cases}, "curate")  # belt and braces: no label set may hold a test patient
     manifest = write_manifest(tmp, cases, kind=kind, scope="reader", reader=reader, synthetic=synthetic, set_aside=set_aside)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", reader).strip("-")[:40] or "reader"
     final = out_root / f"reader-{slug}-{manifest['snapshot']}"
@@ -166,6 +191,7 @@ def from_expert(out_root: Path) -> dict:
         name = f"{patient}_{scan}-core.nii.gz"
         nib.save(nib.Nifti1Image(core.astype(np.uint8), img.affine), str(tmp / name))
         cases.append(CuratedCase(patient, scan, name, "expert annotation (smoke test)"))
+    refuse_leak({c.patient for c in cases}, "curate")  # belt and braces: no label set may hold a test patient
     manifest = write_manifest(tmp, cases, kind="SMOKE TEST: expert outlines, not reader corrections. A model trained on this is not for use.")
     final = out_root / f"smoke-{manifest['snapshot']}"
     shutil.rmtree(final, ignore_errors=True)
@@ -196,6 +222,7 @@ def expert_as_reader(scans: list[str], seg_dir: Path, out_root: Path, reader: st
         name = f"{sid}-core.nii.gz"
         nib.save(nib.Nifti1Image(core.astype(np.uint8), img.affine), str(tmp / name))
         cases.append(CuratedCase(patient, scan, name, "expert annotation, standing in for one reader's corrections", [reader]))
+    refuse_leak({c.patient for c in cases}, "curate")  # belt and braces: no label set may hold a test patient
     manifest = write_manifest(tmp, cases, scope="reader", reader=reader, synthetic=False, set_aside=set_aside,
                               kind=f"STAND-IN: the collection's expert annotation as {reader}'s corrections. No reading time was recorded for it.")
     slug = re.sub(r"[^A-Za-z0-9]+", "-", reader).strip("-")[:40] or "reader"

@@ -14,6 +14,7 @@ TEST_SALT = "lesionledger-test-v1"  # changing this would reshuffle the test set
 MIN_NEW_SCANS = 50       # fewer new curated scans than this is training on noise
 MIN_NEW_PATIENTS = 10    # and they must not all come from two patients
 MIN_DAYS_BETWEEN_RUNS = 30
+MAX_LAUNCHES_PER_WINDOW = 2  # a run that failed may be started once more in those 30 days; after that a person looks at it
 
 # ---- Gate: when may a candidate replace the current model?
 SIZE_BANDS = [("under 5 mm", 0.0, 5.0), ("5 to under 10 mm", 5.0, 10.0), ("10 mm or more", 10.0, 1e9)]

@@ -3,7 +3,7 @@ voice, each line placed at its time in the video, and reports whether each line 
 
   python3 scripts/video_voice.py Samantha 178     -> results/video/voice/narration.wav
 """
-import json, re, subprocess, sys, wave, struct
+import re, subprocess, sys, wave, struct
 from pathlib import Path
 root = Path(__file__).parent.parent
 here = root / "results/video/voice"

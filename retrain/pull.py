@@ -5,8 +5,9 @@
 The trainer in the app saves each correction on the computer it runs on and, when that copy
 is set to (LESIONLEDGER_CORRECTIONS_TO_S3=1), copies it to s3://<bucket>/corrections/<reader>/.
 This step brings every reader's files into results/corrections/, where curation reads them
-(retrain/curate.py). It only adds: nothing is deleted on either side, and a file already
-here is not overwritten with a different one of the same name without saying so.
+(retrain/curate.py). It is a one-way `aws s3 sync`, down, without --delete: nothing is ever
+removed on either side. A file that changed in the bucket replaces the copy here (the bucket
+is the record; the trainer names every save by its time, so a reader's saves do not collide).
 
 Saves made by the automated checks never count as a reader's record: their folders are
 skipped here, as the app also declines to upload them.

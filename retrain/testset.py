@@ -3,7 +3,8 @@
 A patient is in the test set or not by a fixed rule on the patient's id, so the answer
 never depends on when the question is asked, on which scans exist, or on who is asking.
 All scans of a patient go together: a model that trained on scan 1 has seen the anatomy
-of scan 2. Curation and training both refuse a test patient.
+of scan 2. Curation leaves test patients out of every label set and checks the finished set
+once more (refuse_leak); the cross-fit job refuses to outline a patient it trained on.
 
   python -m retrain.testset                (which of the demo patients are test patients)
 """

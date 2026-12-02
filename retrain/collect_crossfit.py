@@ -34,21 +34,54 @@ def stamp_of(job: str) -> str:
     return m.group(1) if m else job.rsplit("-f", 1)[0]
 
 
-def latest_run(text: str, reader_slug: str | None = None) -> list[tuple[int, str, str, str]]:
-    """The jobs of the most recent launch: lines "<fold> <job> <type> <set>" sharing one time stamp.
-    With reader_slug, the most recent launch for that reader's sets only (each reader has their own
-    runs in the one ledger). A fold started again (on another machine type) replaces its earlier job."""
-    rows = [tuple(line.split()) for line in text.splitlines() if line.strip()]
-    if reader_slug is not None:
-        rows = [r for r in rows if slug_of_set(r[3]) == reader_slug]
+def ledger_rows(text: str, reader_slug: str | None = None) -> list[tuple[int, str, str, str]]:
+    """The ledger's lines, "<fold> <job> <type> <set>", as (fold, job, type, set). A line that is not
+    of that shape is skipped. With reader_slug, that reader's sets only: every reader's runs are in
+    the one ledger."""
+    rows = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) != 4 or not parts[0].isdigit():
+            continue
+        if reader_slug is None or slug_of_set(parts[3]) == reader_slug:
+            rows.append((int(parts[0]), parts[1], parts[2], parts[3]))
+    return rows
+
+
+def candidates(text: str, reader_slug: str | None = None) -> dict[int, list[tuple[int, str, str, str]]]:
+    """The most recent launch's jobs, per fold, oldest first. A fold started again on another machine
+    type has more than one."""
+    rows = ledger_rows(text, reader_slug)
     if not rows:
-        return []
+        return {}
     stamp = stamp_of(rows[-1][1])
-    by_fold = {}
-    for f, j, t, s in rows:
-        if stamp_of(j) == stamp:
-            by_fold[int(f)] = (int(f), j, t, s)
-    return [by_fold[f] for f in sorted(by_fold)]
+    by_fold: dict[int, list[tuple[int, str, str, str]]] = {}
+    for row in rows:
+        if stamp_of(row[1]) == stamp:
+            by_fold.setdefault(row[0], []).append(row)
+    return dict(sorted(by_fold.items()))
+
+
+def latest_run(text: str, reader_slug: str | None = None, status=None) -> list[tuple[int, str, str, str]]:
+    """One job per fold of the most recent launch. Without `status`: the job started last. With
+    `status` (job -> its state): a fold's Completed job when it has one, whichever was started last
+    (a stuck fold is started again, and then either job may be the one that finishes); else the
+    job started last."""
+    out = []
+    for jobs in candidates(text, reader_slug).values():
+        done = [j for j in jobs if status is not None and status(j[1]) == "Completed"]
+        out.append((done or jobs)[-1])
+    return out
+
+
+def launches(text: str, reader_slug: str | None = None) -> list[str]:
+    """The time stamps (YYYYMMDD-HHMMSS, UTC) of every launch for this reader, oldest first."""
+    seen = []
+    for _, job, _, _ in ledger_rows(text, reader_slug):
+        m = re.match(r"ll-crossfit-(\d{8}-\d{6})", job)
+        if m and m.group(1) not in seen:
+            seen.append(m.group(1))
+    return seen
 
 
 def status(job: str) -> str:
@@ -112,10 +145,17 @@ def collect(runs: dict[int, dict], folders: dict[int, Path], out: Path) -> dict:
 
 
 def main(reader_slug: str) -> None:
-    jobs = latest_run(LEDGER.read_text() if LEDGER.exists() else "", reader_slug)
+    known: dict[str, str] = {}
+
+    def state(job: str) -> str:
+        if job not in known:
+            known[job] = status(job)
+        return known[job]
+
+    jobs = latest_run(LEDGER.read_text() if LEDGER.exists() else "", reader_slug, state)
     if not jobs:
         raise SystemExit("No cross-fit run recorded.")
-    states = {j: status(j) for _, j, _, _ in jobs}
+    states = {j: state(j) for _, j, _, _ in jobs}
     waiting = {j: s for j, s in states.items() if s != "Completed"}
     if waiting:
         raise SystemExit(f"Not every fold has completed: {waiting}")

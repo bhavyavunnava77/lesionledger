@@ -171,7 +171,8 @@ def context(reg: dict, sid: str) -> dict:
     P, i = reg[p], int(t) - 1
     return {"primary": P["primary"], "months_since_first_scan": P["months"][i], "months_since_prior": P["months"][i] - P["months"][i - 1] if i else None,
             "field_t": {"prior": P["field"][i - 1] if i else None, "current": P["field"][i]},
-            "radiation_before_this_scan": bool(P["radiation"][i]), "resection_cavity": bool(P["cavity"][i])}
+            # The registry's flag: radiation given between the scan before and this one.
+            "radiation_since_previous_scan": bool(P["radiation"][i]), "resection_cavity": bool(P["cavity"][i])}
 
 
 def main() -> dict:

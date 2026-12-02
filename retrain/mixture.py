@@ -10,9 +10,10 @@ What is new here is where the router learns from, and what it costs to update:
     retraining loop collects. Each region an expert proposes becomes one row: what each expert
     did there, how large it is, the scan's context, and whether the curated label holds a lesion
     within 3 mm (the app's link rule).
-  - It is a small logistic model (a few dozen weights), so it refits in seconds on a CPU at every
-    monthly review. No GPU job, and the experts' weights never change, so nothing they learned
-    can be forgotten. Retraining an expert (train/finetune.py) stays a separate, rarer step.
+  - It is a small logistic model (a few dozen weights), so it refits in seconds on a CPU, each
+    time a reader's run is collected (retrain/cycle.py). No GPU job, and the experts' weights never
+    change, so nothing they learned can be forgotten. Retraining an expert (train/finetune.py)
+    stays a separate, rarer step.
   - Every region it keeps says which experts proposed it, which one's outline is used, and why:
     the weights are readable, so a reader can see "trusted QTIM alone for small foci".
   - It must pass the same kind of gate as any model: at no more extra marks per scan than the
@@ -53,6 +54,7 @@ PUBLISHED = ("qtim", "nnunet24", "brats23_1", "aurora", "aurora_t1_t1c_flair")
 # every patient's outline comes from a version that never saw that patient) joins as one more expert
 # once it has run (retrain/collect_crossfit.py).
 CURATED = "curated"
+MIXTURE = "mixture"
 EXPERTS = PUBLISHED  # the default set; a run's own set is stored with its rows
 NAMES = {"curated": "Curated model (fine-tuned on the reader's corrections)", "qtim": "QTIM Brain-Mets-Seg", "nnunet24": "nnU-Net BraTS 2024", "brats23_1": "BraTS-METS 2023 winner",
          "aurora": "AURORA, contrast T1", "aurora_t1_t1c_flair": "AURORA, three sequences"}
@@ -80,7 +82,9 @@ def scan_rows(masks: dict[str, np.ndarray], reference: np.ndarray, zooms: np.nda
     A region is a connected part of the union of every expert's outline. For each region and each
     expert that marked it: its volume, and which reference lesions its part reaches. "Reaches" is
     the app's own rule (scripts/model_slot.py): every outlined voxel is credited to the nearest
-    reference lesion within 3 mm, so single experts score exactly as in docs/batch_scores.json.
+    reference lesion within 3 mm. An expert's extra marks are its own connected components that
+    reach no lesion, counted one by one as that script counts them, so a single expert scores
+    here exactly as in docs/batch_scores.json, lesions and extra marks both.
     Returns (regions, links), links[lesion][expert] = the regions whose part from that expert
     reaches the lesion."""
     union = np.zeros(reference.shape, bool)
@@ -106,7 +110,7 @@ def scan_rows(masks: dict[str, np.ndarray], reference: np.ndarray, zooms: np.nda
             continue
         box = sl
         comp = lab[box] == i
-        region = {"scan": scan, "region": i, "diameter_mm": longest_axial_mm(comp, zooms), "marked": {}, "volume_ul": {}, "part_hits": {}}
+        region = {"scan": scan, "region": i, "diameter_mm": longest_axial_mm(comp, zooms), "marked": {}, "volume_ul": {}, "part_hits": {}, "extra": {}}
         for e, m in masks.items():
             part = comp & m[box]
             n = int(part.sum())
@@ -114,8 +118,13 @@ def scan_rows(masks: dict[str, np.ndarray], reference: np.ndarray, zooms: np.nda
             region["volume_ul"][e] = round(n * voxel_ul, 1)
             if not n:
                 continue
-            hit = sorted(int(x) for x in np.unique(grown[box][part]) if x)
+            near = grown[box]
+            hit = sorted(int(x) for x in np.unique(near[part]) if x)
             region["part_hits"][e] = bool(hit)
+            # Every connected component of an expert's mask lies inside one region, so its
+            # components here are its components on the whole scan.
+            own, k = ndimage.label(part, structure=S26)
+            region["extra"][e] = sum(1 for c in range(1, k + 1) if not near[own == c].any())
             for les in hit:
                 links.setdefault(f"L{les}", {}).setdefault(e, []).append(i)
         region["positive"] = any(region["part_hits"].values())
@@ -143,31 +152,57 @@ def context_of(registry: dict, sid: str) -> dict:
     patient, tp = sid.rsplit("_", 1)
     p, t = registry.get(patient), int(tp) - 1
     if p is None or t >= len(p["field"]):
-        return {"field_3t": 0.0, "radiation_before": 0.0, "cavity": 0.0}
-    return {"field_3t": float((p["field"][t] or 0) >= 3.0), "radiation_before": float(bool(p["radiation"][t])), "cavity": float(bool(p["cavity"][t]))}
+        return {"field_3t": 0.0, "radiation_since_previous": 0.0, "cavity": 0.0}
+    # The registry's radiation flag for a scan means: given between the scan before and this one.
+    return {"field_3t": float((p["field"][t] or 0) >= 3.0), "radiation_since_previous": float(bool(p["radiation"][t])), "cavity": float(bool(p["cavity"][t]))}
+
+
+def on_grid(label: nib.Nifti1Image, ref: nib.Nifti1Image) -> np.ndarray:
+    """A reader's outline as an array on the experts' grid (the scan's own grid). The trainer saves
+    corrections on the app's display grid, a crop of the scan's grid: such a mask is put back at its
+    place. Raises ValueError when the two grids are not the same grid or a crop of it.
+    (retrain/personalize.py holds the same placement for the training side; it runs as a plain
+    script inside a container and cannot import this module.)"""
+    data = np.asarray(label.dataobj)
+    shift = np.linalg.inv(ref.affine) @ label.affine
+    if not np.allclose(shift[:3, :3], np.eye(3), atol=1e-3):
+        raise ValueError("the reader's outline is not on the scan's grid or a crop of it (voxel size or orientation differs)")
+    off = np.round(shift[:3, 3]).astype(int)
+    if not np.allclose(shift[:3, 3], off, atol=0.05):
+        raise ValueError("the reader's outline is shifted by a fraction of a voxel from the scan's grid")
+    if tuple(data.shape[:3]) == tuple(ref.shape[:3]) and not off.any():
+        return data
+    end = off + np.array(data.shape[:3])
+    if (off < 0).any() or (end > np.array(ref.shape[:3])).any():
+        raise ValueError("the reader's outline reaches outside the scan's grid")
+    out = np.zeros(ref.shape[:3], data.dtype)
+    out[off[0]:end[0], off[1]:end[1], off[2]:end[2]] = data
+    return out
 
 
 def build_rows_for(scans: list[str], label_of, expert_path, experts: tuple[str, ...], registry: dict, reference: str) -> dict:
     """The regions every expert proposed on these scans, scored against one reader's own outlines
-    (label_of(scan) -> their mask). A scan an expert has no outline for is left out, and listed."""
+    (label_of(scan) -> their mask). A scan is left out, and listed with the reason, when an expert has
+    no outline for it, or when the reader's outline cannot be placed on the experts' grid."""
     out = {"experts": list(experts), "reference": reference, "scans": {}, "left_out": {}}
     for sid in scans:
-        img = nib.load(str(label_of(sid)))
-        zooms = np.array(img.header.get_zooms()[:3], float)
-        ref, _ = ndimage.label(np.isin(np.asarray(img.dataobj), CORE), structure=S26)
         missing = [e for e in experts if not expert_path(e, sid).exists()]
         if missing:
             out["left_out"][sid] = f"no outline from {', '.join(missing)}"
             continue
-        masks = {}
-        for e in experts:
-            m = nib.load(str(expert_path(e, sid)))
-            if m.shape != ref.shape:
-                break
-            masks[e] = np.asarray(m.dataobj) > 0
-        if len(masks) != len(experts):
-            out["left_out"][sid] = "an expert's outline is not on the reader's grid"
+        imgs = {e: nib.load(str(expert_path(e, sid))) for e in experts}
+        first = imgs[experts[0]]
+        if any(i.shape != first.shape for i in imgs.values()):
+            out["left_out"][sid] = "the experts' outlines are not on one grid"
             continue
+        try:
+            label = on_grid(nib.load(str(label_of(sid))), first)
+        except ValueError as why:
+            out["left_out"][sid] = str(why)
+            continue
+        zooms = np.array(first.header.get_zooms()[:3], float)
+        ref, _ = ndimage.label(np.isin(label, CORE), structure=S26)
+        masks = {e: np.asarray(i.dataobj) > 0 for e, i in imgs.items()}
         regions, links = scan_rows(masks, ref, zooms, sid)
         out["scans"][sid] = {"context": context_of(registry, sid), "regions": regions, "links": links}
         print(f"{sid}: {len(regions)} regions", flush=True)
@@ -181,13 +216,15 @@ def build_rows(selection: dict, results: Path, seg_dir: Path, registry: dict, ex
                           "expert annotation (stand-in for curated reader labels)")
 
 
-def lesion_table(scans: list[str], label_of) -> list[dict]:
+def lesion_table(scans: list[str], label_of, outlined_by_reader: set[str] | None = None) -> list[dict]:
     """Every lesion in one reader's own outlines (26-connected, as the app), its size, its band, and
     whether it is a hard call for that reader: under 10 mm with nothing of theirs within 3 mm on their
     previous scan of the patient. A scan whose previous scan they did not outline has no hard calls
-    (unknown, never guessed), and says so."""
+    (unknown, never guessed), and says so. outlined_by_reader: every scan the reader outlined, which
+    can be more than the scans scored here (a scan an expert has no outline for is not scored, but
+    it is still the reader's previous scan)."""
     from scripts.batch.score import band, expert_lesions, hard_calls
-    have = set(scans)
+    have = set(scans) if outlined_by_reader is None else set(outlined_by_reader)
     rows = []
     for sid in scans:
         patient, tp = sid.rsplit("_", 1)
@@ -206,7 +243,7 @@ def feature_names(experts: tuple[str, ...] = PUBLISHED) -> list[str]:
     names = []
     for e in experts:
         names += [f"{e} marked", f"{e} marked, under 5 mm", f"{e} volume (log)"]
-    return names + ["share of experts marking", "size (log mm)", "3 T scan", "radiation before", "resection cavity"]
+    return names + ["share of experts marking", "size (log mm)", "3 T scan", "radiation since the previous scan", "resection cavity"]
 
 
 def features(region: dict, context: dict, experts: tuple[str, ...] = PUBLISHED) -> np.ndarray:
@@ -216,7 +253,7 @@ def features(region: dict, context: dict, experts: tuple[str, ...] = PUBLISHED) 
         m = float(region["marked"][e])
         x += [m, m * small, math.log1p(region["volume_ul"][e])]
     x += [sum(region["marked"][e] for e in experts) / len(experts), math.log1p(region["diameter_mm"]),
-          context["field_3t"], context["radiation_before"], context["cavity"]]
+          context["field_3t"], context["radiation_since_previous"], context["cavity"]]
     return np.array(x, float)
 
 
@@ -291,9 +328,21 @@ def trust_table(regions: list[dict], experts: tuple[str, ...] = PUBLISHED) -> di
     return t
 
 
+def extra_marks(region: dict, experts_used: list[str]) -> int:
+    """Marks a method makes in one region that reach no reference lesion. With one expert's outline:
+    that expert's own components that reach none. With several experts' outlines together (the vote,
+    the ceiling): one, when none of them reaches a lesion there."""
+    if len(experts_used) == 1:
+        e = experts_used[0]
+        if "extra" in region:
+            return int(region["extra"].get(e, 0))
+        return 0 if region["part_hits"].get(e, False) else 1  # rows built before components were counted
+    return 0 if any(region["part_hits"].get(e, False) for e in experts_used) else 1
+
+
 def false_marks(regions: list[dict], keep: list[bool], use: list[list[str]]) -> int:
-    """Regions kept whose outline used reaches no reference lesion."""
-    return sum(1 for r, k, es in zip(regions, keep, use) if k and not any(r["part_hits"].get(e, False) for e in es))
+    """Extra marks over the regions a method keeps (extra_marks)."""
+    return sum(extra_marks(r, es) for r, k, es in zip(regions, keep, use) if k)
 
 
 def choose_threshold(prob: np.ndarray, regions: list[dict], budget: float, trust: dict, experts: tuple[str, ...] = PUBLISHED) -> float:
@@ -301,7 +350,7 @@ def choose_threshold(prob: np.ndarray, regions: list[dict], budget: float, trust
     expert's, on the same scans): as many lesions as possible at no more extra marks."""
     n_scans = len({r["scan"] for r in regions})
     tmp = Router(np.zeros(1), np.zeros(1), np.ones(1), 0.0, trust, experts)
-    wrong = np.array([not r["part_hits"].get(tmp.outline_from(r), False) for r in regions], float)
+    wrong = np.array([extra_marks(r, [tmp.outline_from(r)]) for r in regions], float)
     order = np.argsort(-prob, kind="stable")
     p, cum = prob[order], np.cumsum(wrong[order])
     best = 1.0
@@ -344,9 +393,12 @@ def methods_for_scan(scan: dict, router: Router | None, experts: tuple[str, ...]
     out = {e: {r["region"]: [e] for r in regs if r["marked"][e]} for e in experts}
     out["any expert (the ceiling)"] = {r["region"]: [e for e in PUBLISHED if r["marked"][e]] for r in regs if any(r["marked"][e] for e in PUBLISHED)}
     out["vote, 2 or more experts"] = {r["region"]: [e for e in PUBLISHED if r["marked"][e]] for r in regs if sum(r["marked"][e] for e in PUBLISHED) >= 2}
-    if router is not None and regs:
-        p = router.prob(np.array([features(r, scan["context"], experts) for r in regs]))
-        out["mixture"] = {r["region"]: [router.outline_from(r)] for r, pr in zip(regs, p) if pr >= router.threshold}
+    if router is not None:
+        # Always present, also on a scan where no expert marked anything (it then keeps nothing).
+        out[MIXTURE] = {}
+        if regs:
+            p = router.prob(np.array([features(r, scan["context"], experts) for r in regs]))
+            out[MIXTURE] = {r["region"]: [router.outline_from(r)] for r, pr in zip(regs, p) if pr >= router.threshold}
     return out
 
 
@@ -364,30 +416,48 @@ def paired_difference(rows: list[dict], a: str, b: str, seed: int = 20261201, dr
     return {"difference": diff, "ci95_by_patient": [float(lo), float(hi)]}
 
 
+class NothingToScore(ValueError):
+    """Too little to fit and score a router on: fewer than two patients, or no region at all."""
+
+
+def patient_of(scan: str) -> str:
+    return scan.rsplit("_", 1)[0]
+
+
 def evaluate(rows: dict, lesions: list[dict]) -> dict:
     from scripts.batch.score import BANDS, HARD_BANDS, summary
     scans = rows["scans"]
     experts = tuple(rows.get("experts", PUBLISHED))
-    patients = sorted({s.rsplit("_", 1)[0] for s in scans})
+    patients = sorted({patient_of(s) for s in scans})
+    if len(patients) < 2:
+        raise NothingToScore(f"{len(patients)} patient{'' if len(patients) == 1 else 's'} with scans every expert outlined; leaving one out needs two")
+    if not any(v["regions"] for v in scans.values()):
+        raise NothingToScore("no expert marked anything on these scans")
     by_scan: dict[str, list[dict]] = {}
     by_key = {(l["scan"], l["lesion"]): l for l in lesions}
     for l in lesions:
         by_scan.setdefault(l["scan"], []).append(l)
-    table, extra, routers = [], {}, {}
+    keys = [*experts, "any expert (the ceiling)", "vote, 2 or more experts", MIXTURE]  # fixed: never read off a scan
+    table, routers = [], {}
+    extra_by_scan: dict[str, dict[str, int]] = {k: {} for k in keys}
     for held in patients:
-        train = [r for s, v in scans.items() if not s.startswith(held + "_") for r in v["regions"]]
+        # Patients are compared by their whole id: "P1" must never also hold out "P1_b".
+        train = [r for s, v in scans.items() if patient_of(s) != held for r in v["regions"]]
+        if not train:
+            raise NothingToScore(f"no expert marked anything on any patient but {held}")
         router = fit(train, {s: v["context"] for s, v in scans.items()}, experts=experts)
         routers[held] = {"threshold": router.threshold}
         for sid, v in scans.items():
-            if not sid.startswith(held + "_"):
+            if patient_of(sid) != held:
                 continue
             ms = methods_for_scan(v, router, experts)
-            for key, kept in ms.items():
+            for key in keys:
+                kept = ms[key]
                 regs = [r for r in v["regions"] if r["region"] in kept]
-                extra[key] = extra.get(key, 0) + false_marks(regs, [True] * len(regs), [kept[r["region"]] for r in regs])
+                extra_by_scan[key][sid] = false_marks(regs, [True] * len(regs), [kept[r["region"]] for r in regs])
             for l in by_scan.get(sid, []):
-                table.append({**l, "outlined_by": {k: outlined(v["links"], l["lesion"], kept) for k, kept in ms.items()}})
-    keys = list(table[0]["outlined_by"]) if table else []
+                table.append({**l, "outlined_by": {k: outlined(v["links"], l["lesion"], ms[k]) for k in keys}})
+    extra = {k: sum(v.values()) for k, v in extra_by_scan.items()}
 
     def seen(b: str, hard: bool = False) -> list[dict]:
         return [r for r in table if r["band"] == b and (r["hard_call"] or not hard)]
@@ -409,15 +479,21 @@ def evaluate(rows: dict, lesions: list[dict]) -> dict:
                         "hard_calls": {b: summary(seen(b, True), k) for b in HARD_BANDS},
                         "extra_marks_per_scan": round(extra.get(k, 0) / n_scans, 2)} for k in keys},
         "experts": list(experts),
-        "minus_qtim_on_hard_calls": {k: {b: paired_difference(seen(b, True), k, "qtim") for b in HARD_BANDS} for k in ("mixture", CURATED) if k in keys},
+        "minus_qtim_on_hard_calls": {k: {b: paired_difference(seen(b, True), k, "qtim") for b in HARD_BANDS} for k in (MIXTURE, CURATED) if k in keys},
         "differences_on_hard_calls": {f"{a} minus {b}": {band: paired_difference(seen(band, True), a, b) for band in HARD_BANDS}
-                                      for a, b in ((CURATED, "nnunet24"), (CURATED, "qtim"), ("mixture", "qtim"), ("mixture", CURATED)) if a in keys and b in keys},
-        "missed_by_every_published_model": {b: sum(not r["outlined_by"]["any expert (the ceiling)"] for r in seen(b, True)) for b in HARD_BANDS} if keys else None,
+                                      for a, b in ((CURATED, "nnunet24"), (CURATED, "qtim"), (MIXTURE, "qtim"), (MIXTURE, CURATED)) if a in keys and b in keys},
+        "missed_by_every_published_model": {b: sum(not r["outlined_by"]["any expert (the ceiling)"] for r in seen(b, True)) for b in HARD_BANDS},
+        "extra_marks_by_scan": extra_by_scan,
         "thresholds_by_held_out_patient": routers,
         "single_experts_reproduce_the_batch": reproduced,
         "router_fitted_on_every_patient": full.to_json(),
         "lesions": table,
     }
+
+
+def summary_of(rep: dict) -> dict:
+    """An evaluation without its per-lesion and per-scan tables: what is kept as a record."""
+    return {k: v for k, v in rep.items() if k not in ("lesions", "extra_marks_by_scan")}
 
 
 def main() -> None:
@@ -434,7 +510,7 @@ def main() -> None:
     rows = json.loads(ROWS.read_text())
     lesions = json.loads((ROOT / "docs/batch_scores.json").read_text())["lesions"]
     rep = evaluate(rows, lesions)
-    REPORT.write_text(json.dumps({k: v for k, v in rep.items() if k != "lesions"}, indent=1))
+    REPORT.write_text(json.dumps(summary_of(rep), indent=1))
     ROUTER.parent.mkdir(parents=True, exist_ok=True)
     ROUTER.write_text(json.dumps({"status": "evaluation on stand-in labels (expert annotation); not for use",
                                   **rep["router_fitted_on_every_patient"], "expert_names": {e: NAMES[e] for e in rep["experts"]}}, indent=1))

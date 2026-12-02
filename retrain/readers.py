@@ -33,6 +33,21 @@ def slug(reader: str | None) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", reader).strip("-")[:40] or "reader"
 
 
+def identity(reader: str) -> str:
+    """One person, however they typed their label: "Dr Lee", "Dr. Lee" and "dr lee" are one reader.
+    Used wherever two readers must be two people (the shared consensus) and to find collisions."""
+    return slug(reader).lower()
+
+
+def collisions(readers) -> dict[str, list[str]]:
+    """Reader labels that would share a workspace: the same identity, or the reserved name "shared".
+    A pass must refuse these: two readers in one workspace would overwrite each other's model."""
+    by: dict[str, list[str]] = {}
+    for r in sorted(set(readers)):
+        by.setdefault(identity(r), []).append(r)
+    return {k: v for k, v in by.items() if len(v) > 1 or k == SHARED}
+
+
 def slug_of_set(name: str) -> str:
     """reader-<slug>-<snapshot> belongs to that reader; a bare snapshot is the shared set."""
     m = SET_NAME.match(name)

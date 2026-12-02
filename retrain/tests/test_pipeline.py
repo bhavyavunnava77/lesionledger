@@ -14,7 +14,7 @@ import numpy as np
 
 from retrain import registry
 from retrain.config import MIN_ACTIVE_SECONDS, MIN_LESIONS_PER_BAND, MIN_NEW_PATIENTS, MIN_NEW_SCANS
-from retrain.contract import Correction, load_corrections
+from retrain.contract import load_corrections
 from retrain.curate import curate, reader_set
 from retrain.gate import decide, score
 from retrain.pull import command, pull
@@ -57,6 +57,35 @@ class Curation(unittest.TestCase):
         self.assertEqual(m["cases"][0]["source"], "consensus of 2 readers")
         label = np.asarray(nib.load(str(Path(m["folder"]) / m["cases"][0]["mask"])).dataobj)
         self.assertEqual(int(label.sum()), int((mask((10, 10, 10, 3)) & mask((10, 11, 10, 3))).sum()))
+
+    def test_one_person_under_two_spellings_of_their_label_is_one_reader(self):
+        self.correction(TRAIN_PATIENT, "02", "Dr Lee", mask((10, 10, 10, 3)))
+        self.correction(TRAIN_PATIENT, "02", "Dr. Lee", mask((10, 10, 10, 3)))
+        m = self.run_curation()
+        self.assertEqual(m["cases"], [])                                     # not a consensus of two
+        self.assertEqual(len(m["waiting_for_a_second_reader"][0]["readers"]), 1)
+
+    def test_a_small_focus_both_outlined_a_voxel_apart_goes_to_adjudication_and_is_never_lost(self):
+        big = (10, 10, 10, 6)
+        a_mask, b_mask = mask(big), mask(big)
+        a_mask[30:32, 30:32, 10] = 1                                         # the same 2 mm focus,
+        b_mask[32:34, 30:32, 10] = 1                                         # outlined side by side: linked, no voxel shared
+        self.correction(TRAIN_PATIENT, "02", "A", a_mask)
+        self.correction(TRAIN_PATIENT, "02", "B", b_mask)
+        m = self.run_curation()
+        self.assertEqual(m["cases"], [])
+        self.assertIn("no voxel in common", m["needs_adjudication"][0]["why"])
+
+    def test_a_record_missing_a_field_is_skipped_and_the_rest_still_load(self):
+        self.correction(TRAIN_PATIENT, "02", "A", mask((10, 10, 10, 3)))
+        self.correction(TRAIN_PATIENT, "03", "A", mask((10, 10, 10, 3)))
+        f = self.tmp / "corrections" / "A" / f"{TRAIN_PATIENT}_03.json"
+        rec = json.loads(f.read_text())
+        del rec["reading_time"]
+        f.write_text(json.dumps(rec))
+        (self.tmp / "corrections" / "A" / "list.json").write_text("[1, 2]")
+        got = load_corrections(self.tmp / "corrections")
+        self.assertEqual([(c.patient, c.scan) for c in got], [(TRAIN_PATIENT, "02")])
 
     def test_one_reader_is_not_a_label(self):
         self.correction(TRAIN_PATIENT, "02", "A", mask((10, 10, 10, 3)))
@@ -258,3 +287,19 @@ class GateChance(unittest.TestCase):
         self.assertTrue(any("within chance" in r for r in d["reasons"]))
         clear = [(f"P{i}", True, False) for i in range(1, 21)]
         self.assertTrue(decide(cur, scored(40), clear)["passed"])
+
+
+class RegistryRescore(unittest.TestCase):
+    def test_only_a_candidates_gate_answer_can_be_replaced_and_it_says_when(self):
+        path = Path(tempfile.mkdtemp()) / "registry.json"
+        path.write_text(json.dumps({"versions": [
+            {"id": "c", "status": "candidate", "gate": {"old": 1}},
+            {"id": "s", "status": "shadow", "gate": {"signed": 1}, "promoted_by": "Dr X"}]}))
+        self.assertTrue(registry.rescore("c", {"new": 2}, path))
+        self.assertFalse(registry.rescore("c", {"new": 2}, path))            # nothing changed: nothing rewritten
+        self.assertFalse(registry.rescore("s", {"new": 2}, path))            # a signed gate answer is never rewritten
+        self.assertFalse(registry.rescore("missing", {"new": 2}, path))
+        got = {v["id"]: v for v in json.loads(path.read_text())["versions"]}
+        self.assertEqual(got["c"]["gate"], {"new": 2})
+        self.assertIn("gate_rescored", got["c"])
+        self.assertEqual(got["s"]["gate"], {"signed": 1})

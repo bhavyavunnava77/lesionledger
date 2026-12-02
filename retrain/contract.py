@@ -51,15 +51,20 @@ def load_corrections(root: Path = CORRECTIONS) -> list[Correction]:
             r = json.loads(f.read_text())
         except json.JSONDecodeError:
             continue
-        mask = f.with_name(r.get("mask_file", ""))
-        if r.get("record") != "outline correction" or not mask.is_file():
+        if not isinstance(r, dict) or r.get("record") != "outline correction":
             continue
-        start = r.get("started_from")
-        out.append(Correction(
-            patient=r["patient"], scan=f"{int(r['scan']):02d}", reader=r["reader"], mask=mask,
-            active_seconds=int(r["reading_time"]["active_seconds"]),
-            started_from=f"{start['model']} {start['version']}" if start else "empty scan",
-            expert_outline_shown=bool(r.get("expert_outline_shown")), recorded_at=r["recorded_at"]))
+        try:
+            mask = f.with_name(str(r.get("mask_file", "")))
+            if not mask.is_file():
+                continue
+            start = r.get("started_from")
+            out.append(Correction(
+                patient=str(r["patient"]), scan=f"{int(r['scan']):02d}", reader=str(r["reader"]), mask=mask,
+                active_seconds=int(r["reading_time"]["active_seconds"]),
+                started_from=f"{start['model']} {start['version']}" if start else "empty scan",
+                expert_outline_shown=bool(r.get("expert_outline_shown")), recorded_at=str(r["recorded_at"])))
+        except (KeyError, TypeError, ValueError):
+            continue  # a record missing a field this loop needs is not a correction it can use
     return out
 
 

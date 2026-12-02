@@ -66,6 +66,19 @@ def promote(version_id: str, to: str, gate_report: dict | None, by: str, path: P
     return reg
 
 
+def rescore(version_id: str, gate_report: dict, path: Path = REGISTRY) -> bool:
+    """Replace a CANDIDATE's recorded gate answer after it was scored again (the scoring code or its
+    labels changed), and say when. A version a person has already promoted keeps the gate answer
+    they signed for: it is never rewritten here. Returns whether anything changed."""
+    reg = load(path)
+    v = next((v for v in reg["versions"] if v["id"] == version_id), None)
+    if v is None or v["status"] != "candidate" or v.get("gate") == gate_report:
+        return False
+    v.update({"gate": gate_report, "gate_rescored": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")})
+    path.write_text(json.dumps(reg, indent=1))
+    return True
+
+
 def last_trained(reg: dict, reader: str | None = None) -> dict | None:
     """The last trained version of the shared model (reader None) or of one reader's model."""
     trained = [v for v in reg["versions"] if v["status"] not in ("published", "smoke test") and v.get("reader") == reader]

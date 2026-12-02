@@ -1,8 +1,9 @@
 {
- "when": "2026-12-01 18:13 UTC",
+ "when": "2026-12-01 23:31 UTC",
  "stand_in": true,
  "queue": [],
  "launch": null,
+ "refused": {},
  "cadence": {
   "min_new_scans": 50,
   "min_new_patients": 10,
@@ -60,13 +61,17 @@
     "set": "reader-ucsd-neuroradiologist-stand-in-f0874bdce2bc",
     "jobs": {
      "ll-crossfit-20261201-152158-r160124-f0": "Completed",
-     "ll-crossfit-20261201-152158-f2": "Completed",
      "ll-crossfit-20261201-152158-f1": "Completed",
+     "ll-crossfit-20261201-152158-f2": "Completed",
      "ll-crossfit-20261201-152158-r153824-f3": "Completed"
     },
     "collected": true,
     "registered": true,
     "unknown": [],
+    "machines_in_use": false,
+    "launched": [
+     "20261201-152158"
+    ],
     "finished": true,
     "failed": []
    },
@@ -74,7 +79,8 @@
     "gate"
    ],
    "done": [
-    "scored and gated"
+    "scored and gated",
+    "scored again: curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc's recorded gate answer was replaced (it is still a candidate)"
    ],
    "scores": {
     "qtim": {
@@ -105,7 +111,7 @@
        ]
       }
      },
-     "extra_marks_per_scan": 0.32
+     "extra_marks_per_scan": 0.35
     },
     "nnunet24": {
      "name": "nnU-Net BraTS 2024",
@@ -135,7 +141,7 @@
        ]
       }
      },
-     "extra_marks_per_scan": 0.16
+     "extra_marks_per_scan": 0.18
     },
     "brats23_1": {
      "name": "BraTS-METS 2023 winner",
@@ -165,7 +171,7 @@
        ]
       }
      },
-     "extra_marks_per_scan": 0.31
+     "extra_marks_per_scan": 0.34
     },
     "aurora": {
      "name": "AURORA, contrast T1",
@@ -255,7 +261,7 @@
        ]
       }
      },
-     "extra_marks_per_scan": 0.66
+     "extra_marks_per_scan": 0.77
     },
     "any expert (the ceiling)": {
      "name": "any expert (the ceiling)",
@@ -345,7 +351,7 @@
        ]
       }
      },
-     "extra_marks_per_scan": 0.35
+     "extra_marks_per_scan": 0.39
     }
    },
    "minus_qtim_on_hard_calls": {
@@ -502,11 +508,11 @@
        "5 to under 10 mm: 327 of 451 against 301 of 451: ok",
        "10 mm or more: 129 of 148 against 123 of 148: ok",
        "under 5 mm: a gain of 64 lesions, 95% interval over patients +25 to +112: beyond chance",
-       "extra marks per scan rose by 0.50, more than 0.25"
+       "extra marks per scan rose by 0.59, more than 0.25"
       ],
       "extra_marks_per_scan": {
-       "candidate": 0.66,
-       "current": 0.16,
+       "candidate": 0.77,
+       "current": 0.18,
        "allowed_rise": 0.25
       },
       "gain": {
@@ -541,11 +547,11 @@
        "5 to under 10 mm: the candidate found 327 of 451, worse than the current 353 by more than 5%",
        "10 mm or more: 129 of 148 against 129 of 148: ok",
        "under 5 mm: a gain of -58 lesions, 95% interval over patients -135 to +4: within chance",
-       "extra marks per scan rose by 0.34, more than 0.25"
+       "extra marks per scan rose by 0.42, more than 0.25"
       ],
       "extra_marks_per_scan": {
-       "candidate": 0.66,
-       "current": 0.32,
+       "candidate": 0.77,
+       "current": 0.35,
        "allowed_rise": 0.25
       },
       "gain": {
@@ -580,11 +586,11 @@
        "5 to under 10 mm: 353 of 451 against 353 of 451: ok",
        "10 mm or more: 130 of 148 against 129 of 148: ok",
        "under 5 mm: a gain of -1 lesions, 95% interval over patients -11 to +9: within chance",
-       "extra marks per scan: 0.35 against 0.32: ok"
+       "extra marks per scan: 0.39 against 0.35: ok"
       ],
       "extra_marks_per_scan": {
-       "candidate": 0.35,
-       "current": 0.32,
+       "candidate": 0.39,
+       "current": 0.35,
        "allowed_rise": 0.25
       },
       "gain": {

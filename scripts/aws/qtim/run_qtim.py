@@ -14,7 +14,6 @@ the scan's own grid by nearest neighbour (same physical space, so no registratio
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 import time

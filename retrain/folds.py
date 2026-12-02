@@ -1,8 +1,10 @@
 """Folds for cross-fitting: which training patients each fold leaves out.
 
-A patient's fold is fixed by a hash of the patient's id, like the test set (testset.py), so it
-never depends on file order or on who asks; patients are dealt in hash order so the folds differ
-in size by at most one. All scans of a patient go to the same fold. Test patients are never in a
+Patients are dealt into folds in the order of a hash of their id, so the folds never depend on
+file order or on who asks, and differ in size by at most one. For a given set of patients the
+folds are fixed; when a run has more patients than the last, a patient can land in another fold.
+That is harmless: each run trains its folds afresh, and a patient is only ever outlined by the
+fold of that run that left it out. All scans of a patient go to the same fold. Test patients are never in a
 fold: no fold trains on them, every fold outlines them.
 
   python -m retrain.folds        the folds of the model batch's patients

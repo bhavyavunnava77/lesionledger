@@ -15,8 +15,9 @@ Each pass, in order:
   3. Train (--launch). The cross-fitted curated model for one due set (launch_crossfit.sh). The
      account runs four training machines, which one run fills, so other due sets wait a pass.
   4. Collect. When a run has finished: its outlines come home (collect_crossfit.py), the mixture's
-     rows are rebuilt with the curated model as one more expert, and the router is refitted. The
-     router costs seconds on a CPU, so it is refitted on every pass that has new labels.
+     rows are rebuilt with the curated model as one more expert, and the reader's router is
+     refitted. The router costs seconds on a CPU; it is refitted whenever a run is collected, and
+     on demand with --rescore.
   5. Gate. The curated model and the mixture are each held against the best published model on
      patients they never saw, by lesion size, with the beyond-chance rule (gate.py). The frozen
      test patients are reported apart; they are too few to decide alone.
@@ -49,41 +50,51 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import collect_crossfit, mixture
-from .config import MIN_DAYS_BETWEEN_RUNS, MIN_NEW_PATIENTS, MIN_NEW_SCANS, SIZE_BANDS
+from .config import MAX_LAUNCHES_PER_WINDOW, MIN_DAYS_BETWEEN_RUNS, MIN_NEW_PATIENTS, MIN_NEW_SCANS, SIZE_BANDS
 from .contract import ROOT, load_corrections
-from .curate import SYNTHETIC, TEST_READER, curate, expert_as_reader, reader_set
+from .curate import STAND_IN_READER, SYNTHETIC, TEST_READER, curate, expert_as_reader, reader_set, set_aside_reason
 from .gate import decide
-from .readers import Workspace, reading_time, slug
-from .registry import add, load as load_registry
+from .readers import Workspace, collisions, reading_time, slug
+from .registry import add, load as load_registry, rescore
 from .testset import is_test
 from .trigger import due
 
+ROWS_VERSION = 2  # raise when what build_rows_for writes changes, so cached rows are rebuilt
 REVIEWS = ROOT / "retrain" / "reviews"
 CURATED = ROOT / "results" / "curated"
 BATCH = ROOT / "results" / "batch"
 
 
-def label_sets(stand_in: bool, corrections: list | None = None) -> list[dict]:
-    """The shared set and one set per reader. Each carries where its labels are (label_of) and the
-    reader's outlines of test patients (test_labels), which are scored on and never trained on."""
+def label_sets(stand_in: bool, corrections: list | None = None, curated: Path = CURATED) -> tuple[list[dict], dict[str, list[str]]]:
+    """The shared set and one set per reader, and the reader labels refused this pass. Each set
+    carries the reader's outlines of test patients (test_labels), which are scored on and never
+    trained on; they pass the same rule as a training label (curate.set_aside_reason), so a save
+    of a model's untouched outline can never become the reference that model is scored against.
+    Refused: labels that would share one workspace (readers.collisions). Their owners must pick
+    distinct labels before either gets a model."""
     corrections = load_corrections() if corrections is None else corrections
     sets = []
-    shared = curate(corrections, CURATED)
+    shared = curate(corrections, curated)
     sets.append({"scope": "shared", "reader": None, **shared, "test_labels": {}, "reading_time": reading_time([])})
-    for reader in sorted({c.reader for c in corrections if not SYNTHETIC.match(c.reader) and not TEST_READER.match(c.reader)}):
+    readers = sorted({c.reader for c in corrections if not SYNTHETIC.match(c.reader) and not TEST_READER.match(c.reader)})
+    refused = collisions(readers + ([STAND_IN_READER] if stand_in else []))
+    blocked = {r for names in refused.values() for r in names}
+    for reader in readers:
+        if reader in blocked:
+            continue
         mine = [c for c in corrections if c.reader == reader]
         latest_test = {}
         for c in sorted(mine, key=lambda c: c.recorded_at):
-            if is_test(c.patient):
+            if is_test(c.patient) and set_aside_reason(c) is None:
                 latest_test[f"{c.patient}_{c.scan}"] = c.mask
-        sets.append({"scope": "reader", **reader_set(corrections, reader, CURATED), "test_labels": latest_test, "reading_time": reading_time(mine)})
+        sets.append({"scope": "reader", **reader_set(corrections, reader, curated), "test_labels": latest_test, "reading_time": reading_time(mine)})
     if stand_in:
         sel = json.loads((ROOT / "docs/batch_selection.json").read_text())
         scans = [f"{c['patient']}_{t:02d}" for c in sel["chosen"] for t in range(1, c["scans"] + 1)]
         seg = ROOT / "data/raw/seg"
-        sets.append({"scope": "reader", **expert_as_reader(scans, seg, CURATED),
+        sets.append({"scope": "reader", **expert_as_reader(scans, seg, curated),
                      "test_labels": {s: seg / f"{s}-seg.nii.gz" for s in scans if is_test(s.rsplit("_", 1)[0])}, "reading_time": reading_time([])})
-    return sets
+    return sets, refused
 
 
 def label_paths(s: dict) -> dict[str, Path]:
@@ -94,27 +105,77 @@ def label_paths(s: dict) -> dict[str, Path]:
     return out
 
 
+BUSY = ("InProgress", "Stopping")
+
+
 def run_state(ws: Workspace, registry: dict, status=None) -> dict:
-    """This reader's latest cross-fit run: its jobs, their states, whether its outlines are home, and
-    whether it has been scored and registered. A run already collected needs no call to AWS (its jobs
-    had all completed when it was collected). When AWS cannot be asked, the run's state is "unknown":
-    a pass then neither waits on it as if running nor starts anything new."""
-    status = status or collect_crossfit.status
-    jobs = collect_crossfit.latest_run(collect_crossfit.LEDGER.read_text() if collect_crossfit.LEDGER.exists() else "", ws.slug)
-    if not jobs:
+    """This reader's latest cross-fit run: its jobs, their states, whether its outlines are home,
+    whether it has been scored and registered, and when this reader's runs were launched.
+    A run already collected needs no call to AWS (its jobs had completed when it was collected).
+    When AWS cannot be asked, the state is "unknown": a pass then neither waits on the run as if
+    it were running nor starts anything new."""
+    ask = status or collect_crossfit.status
+    known: dict[str, str] = {}
+
+    def state(job: str) -> str:
+        if job not in known:
+            known[job] = ask(job)
+        return known[job]
+
+    text = collect_crossfit.LEDGER.read_text() if collect_crossfit.LEDGER.exists() else ""
+    cands = collect_crossfit.candidates(text, ws.slug)
+    if not cands:
         return {"exists": False}
-    names = {j for _, j, _, _ in jobs}
     rec = ws.curated / "collected.json"
-    collected = rec.exists() and {f["job"] for f in json.loads(rec.read_text())["folds"].values()} == names
-    states = {j: "Completed" for j in names} if collected else {j: status(j) for j in names}
+    home = {int(f): v["job"] for f, v in json.loads(rec.read_text())["folds"].items()} if rec.exists() else {}
+    collected = set(home) == set(cands) and all(home[f] in {j for _, j, _, _ in cands[f]} for f in cands)
+    if collected:
+        states, in_use = {j: "Completed" for j in home.values()}, False
+    else:
+        states = {j: state(j) for _, j, _, _ in collect_crossfit.latest_run(text, ws.slug, state)}
+        # A superseded job of the same launch can still hold a machine.
+        in_use = any(state(j) in BUSY for jobs in cands.values() for _, j, _, _ in jobs)
     registered = any(v.get("job") == ",".join(sorted(states)) for v in registry["versions"])
     unknown = [j for j, s in states.items() if not s]
-    return {"exists": True, "set": jobs[0][3], "jobs": states, "collected": collected, "registered": registered, "unknown": unknown,
-            "finished": not unknown and all(s == "Completed" for s in states.values()), "failed": [j for j, s in states.items() if s in ("Failed", "Stopped")]}
+    return {"exists": True, "set": next(iter(cands.values()))[-1][3], "jobs": states, "collected": collected, "registered": registered,
+            "unknown": unknown, "machines_in_use": in_use, "launched": collect_crossfit.launches(text, ws.slug),
+            "finished": not unknown and all(s == "Completed" for s in states.values()),
+            "failed": [j for j, s in states.items() if s in ("Failed", "Stopped")]}
 
 
 def in_flight(state: dict) -> bool:
-    return bool(state.get("exists") and not state.get("finished") and not state.get("failed") and not state.get("unknown"))
+    """A run that holds, or is about to hold, training machines. One failed fold beside three still
+    running is in flight: the machines are in use."""
+    if not state.get("exists") or state.get("unknown"):
+        return False
+    return bool(state.get("machines_in_use") or (not state.get("finished") and not state.get("failed")))
+
+
+def recent_launches(state: dict, now: datetime) -> int:
+    """This reader's launches within the cadence window (the ledger's time stamps are UTC)."""
+    n = 0
+    for stamp in state.get("launched", []):
+        try:
+            when = datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        n += (now - when).days < MIN_DAYS_BETWEEN_RUNS
+    return n
+
+
+def may_launch(e: dict, now: datetime) -> tuple[bool, str | None]:
+    """May this reader's due set start a run in this pass? (answer, the reason when the answer is no
+    and a person should know it)."""
+    st = e["state"]
+    if not e["set"]["due"]["due"] or in_flight(st) or st.get("unknown"):
+        return False, None
+    if st.get("exists") and st.get("finished") and not st.get("registered"):
+        # A run that has finished is collected, scored and registered first. Its registration starts
+        # the reader's month (trigger.py), so one more correction cannot start a second run at once.
+        return False, None
+    if recent_launches(st, now) >= MAX_LAUNCHES_PER_WINDOW:
+        return False, f"started {recent_launches(st, now)} times in {MIN_DAYS_BETWEEN_RUNS} days without a registered result: a person should look before it is started again"
+    return True, None
 
 
 def actions(s: dict, state: dict) -> list[str]:
@@ -133,26 +194,27 @@ def actions(s: dict, state: dict) -> list[str]:
     return out
 
 
-def queue(entries: list[dict], versions_by_slug: dict[str, int]) -> list[str]:
-    """The sets that may start a run, in order. A set is waiting when it is due and its own latest run
-    is not in flight and not just finished (that run is collected and registered first; then its set
-    is due no longer). Readers with no curated model yet go first, then the most new scans, then name."""
-    waiting = []
-    for e in entries:
-        st, name = e["state"], Path(e["set"]["folder"]).name
-        just_ran = st.get("exists") and st.get("set") == name and not st.get("failed")
-        if e["set"]["due"]["due"] and not in_flight(st) and not just_ran:
-            waiting.append(e)
+def queue(entries: list[dict], versions_by_slug: dict[str, int], now: datetime | None = None) -> list[str]:
+    """The sets that may start a run (may_launch), in order: readers with no curated model yet go
+    first, then the most new scans, then name, so the order never depends on file order."""
+    now = now or datetime.now(timezone.utc)
+    waiting = [e for e in entries if may_launch(e, now)[0]]
     waiting.sort(key=lambda e: (versions_by_slug.get(e["slug"], 0) > 0, -e["set"]["due"].get("new_scans", 0), e["slug"]))
     return [Path(e["set"]["folder"]).name for e in waiting]
 
 
-def plan_pass(entries: list[dict], versions_by_slug: dict[str, int]) -> dict:
+def plan_pass(entries: list[dict], versions_by_slug: dict[str, int], now: datetime | None = None) -> dict:
     """Per reader: what to do; and which one set, if any, starts a run. The account's four machines
-    hold one run, so nothing starts while any reader's run is in flight."""
+    hold one run, so nothing starts while any reader's run holds machines, and nothing starts blind
+    when AWS could not be asked."""
+    now = now or datetime.now(timezone.utc)
     per = {e["slug"]: actions(e["set"], e["state"]) for e in entries}
-    q = queue(entries, versions_by_slug)
-    busy = any(in_flight(e["state"]) or e["state"].get("unknown") for e in entries)  # never start blind
+    for e in entries:
+        why = may_launch(e, now)[1]
+        if why:
+            per[e["slug"]].append(why)
+    q = queue(entries, versions_by_slug, now)
+    busy = any(in_flight(e["state"]) or e["state"].get("unknown") for e in entries)
     return {"per_reader": per, "queue": q, "launch": None if busy or not q else q[0]}
 
 
@@ -185,13 +247,19 @@ def _gate(rep: dict, key: str, against: str) -> dict:
     target_upper = SIZE_BANDS[0][2]  # the gate's target band: under 5 mm
     paired = [(r["scan"].rsplit("_", 1)[0], r["outlined_by"][key], r["outlined_by"][against]) for r in table if r["diameter_mm"] < target_upper]
     test = [r for r in table if is_test(r["scan"].rsplit("_", 1)[0])]
-    test_scans = len({r["scan"] for r in test})
+    # The test patients' own scans (also those with no lesion) and their own extra marks.
+    by_scan = rep["extra_marks_by_scan"]
+    test_scans = sorted(sid for sid in by_scan[key] if is_test(sid.rsplit("_", 1)[0]))
+
+    def test_extra(k: str) -> float:
+        return round(sum(by_scan[k][sid] for sid in test_scans) / len(test_scans), 3) if test_scans else 0.0
+
     return {
         "candidate": m["name"], "against": c["name"],
         "every_patient_never_seen": decide(gate_inputs(table, against, c["extra_marks_per_scan"], rep["scans"]),
                                            gate_inputs(table, key, m["extra_marks_per_scan"], rep["scans"]), paired),
-        "frozen_test_patients": {"scans": test_scans, **decide(gate_inputs(test, against, c["extra_marks_per_scan"], test_scans),
-                                                               gate_inputs(test, key, m["extra_marks_per_scan"], test_scans))},
+        "frozen_test_patients": {"scans": len(test_scans), **decide(gate_inputs(test, against, test_extra(against), len(test_scans)),
+                                                                    gate_inputs(test, key, test_extra(key), len(test_scans)))},
     }
 
 
@@ -204,7 +272,9 @@ def rebuild_and_score(ws: Workspace, s: dict) -> dict:
     scans = sorted(labels)
     experts = mixture.experts_available(BATCH, ws.curated)
     curated_stamp = (ws.curated / "collected.json").stat().st_mtime if (ws.curated / "collected.json").exists() else None
-    key = {"label_snapshot": s.get("snapshot"), "experts": list(experts), "curated_collected": curated_stamp, "scans": scans}
+    key = {"rows_version": ROWS_VERSION, "label_snapshot": s.get("snapshot"), "experts": list(experts), "curated_collected": curated_stamp, "scans": scans,
+           # a test-patient outline can be saved again without the training snapshot changing
+           "test_labels": {k: [str(v), Path(v).stat().st_mtime_ns, Path(v).stat().st_size] for k, v in sorted(s.get("test_labels", {}).items())}}
     cached = json.loads(ws.rows.read_text()) if ws.rows.exists() else {}
     if cached.get("built_for") == key:
         rows = cached
@@ -214,12 +284,12 @@ def rebuild_and_score(ws: Workspace, s: dict) -> dict:
         rows["built_for"] = key
         ws.root.mkdir(parents=True, exist_ok=True)
         ws.rows.write_text(json.dumps(rows))
-    return mixture.evaluate(rows, mixture.lesion_table(sorted(rows["scans"]), labels.__getitem__))
+    return mixture.evaluate(rows, mixture.lesion_table(sorted(rows["scans"]), labels.__getitem__, outlined_by_reader=set(labels)))
 
 
 def score_reader(ws: Workspace, s: dict, state: dict, register: bool, registry: dict) -> dict:
     rep = rebuild_and_score(ws, s)
-    ws.report.write_text(json.dumps({k: v for k, v in rep.items() if k != "lesions"}, indent=1))
+    ws.report.write_text(json.dumps(mixture.summary_of(rep), indent=1))
     gates = gate_all(rep)
     (ws.root / "gate.json").write_text(json.dumps({"scored": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "gates": gates}, indent=1))
     ws.router.parent.mkdir(parents=True, exist_ok=True)
@@ -239,6 +309,8 @@ def score_reader(ws: Workspace, s: dict, state: dict, register: bool, registry: 
                  "trained_on_scans": [f"{c['patient']}_{c['scan']}" for c in manifest["cases"]], "label_kind": manifest.get("kind"),
                  "gate": {k: v for k, v in out["gate"].items() if k.startswith(mixture.CURATED)}, "folds": col["folds"]})
             out["done"].append(f"registered {vid} as a candidate")
+        elif rescore(vid, {k: v for k, v in out["gate"].items() if k.startswith(mixture.CURATED)}):
+            out["done"].append(f"scored again: {vid}'s recorded gate answer was replaced (it is still a candidate)")
     return out
 
 
@@ -247,10 +319,10 @@ def main() -> None:
     a.add_argument("--stand-in", action="store_true")
     a.add_argument("--launch", action="store_true")
     a.add_argument("--register", action="store_true")
-    a.add_argument("--rescore", action="store_true", help="score and gate each reader's latest finished run again (records rewritten, registry not)")
+    a.add_argument("--rescore", action="store_true", help="score and gate each reader's latest finished run again; with --register, a candidate's recorded gate answer is replaced")
     x = a.parse_args()
     now = datetime.now(timezone.utc)
-    sets = label_sets(x.stand_in)
+    sets, refused = label_sets(x.stand_in)
     registry = load_registry()
     entries = []
     for s in sets:
@@ -261,8 +333,9 @@ def main() -> None:
     for v in registry["versions"]:
         if v["status"] not in ("published", "smoke test"):
             versions[slug(v.get("reader"))] = versions.get(slug(v.get("reader")), 0) + 1
-    plan = plan_pass(entries, versions)
+    plan = plan_pass(entries, versions, now)
     record = {"when": now.strftime("%Y-%m-%d %H:%M UTC"), "stand_in": x.stand_in, "queue": plan["queue"], "launch": plan["launch"],
+              "refused": {k: {"labels": v, "why": "these labels would share one workspace; each reader needs a distinct label"} for k, v in refused.items()},
               "cadence": {"min_new_scans": MIN_NEW_SCANS, "min_new_patients": MIN_NEW_PATIENTS, "min_days_between_runs": MIN_DAYS_BETWEEN_RUNS}, "readers": []}
     bucket = (ROOT / "scripts/aws/.bucket").read_text().strip() if (ROOT / "scripts/aws/.bucket").exists() else ""
     for e in entries:
@@ -273,17 +346,24 @@ def main() -> None:
         r = {"reader": s.get("reader"), "workspace": str(ws.root.relative_to(ROOT)), "scope": s["scope"], "set": Path(s["folder"]).name,
              "scans": len(s["cases"]), "patients": len({c["patient"] for c in s["cases"]}), "test_scans": len(s.get("test_labels", {})),
              "reading_time": s["reading_time"], "due": s["due"], "run": state, "actions": todo, "done": []}
-        if "collect" in todo:
-            jobs = collect_crossfit.latest_run(collect_crossfit.LEDGER.read_text(), ws.slug)
-            folders = {f: collect_crossfit.fetch(j, bucket) for f, j, _, _ in jobs}
-            runs = {f: {**json.loads((folders[f] / "run.json").read_text()), "job": j} for f, j, _, _ in jobs}
-            r["collected"] = {k: v for k, v in collect_crossfit.collect(runs, folders, ws.curated).items() if k != "source"}
-            r["done"].append("collected")
-            state = {**state, "collected": True}
-        if "gate" in todo:
-            got = score_reader(ws, s, state, x.register, registry)
-            r["done"] += got.pop("done")
-            r.update(got)
+        # One reader's failure is recorded with that reader and never stops the others' pass.
+        try:
+            if "collect" in todo:
+                chosen = set(state["jobs"])  # the jobs run_state settled on, one per fold
+                jobs = [(f, j) for f, js in collect_crossfit.candidates(collect_crossfit.LEDGER.read_text(), ws.slug).items() for _, j, _, _ in js if j in chosen]
+                folders = {f: collect_crossfit.fetch(j, bucket) for f, j in jobs}
+                runs = {f: {**json.loads((folders[f] / "run.json").read_text()), "job": j} for f, j in jobs}
+                r["collected"] = {k: v for k, v in collect_crossfit.collect(runs, folders, ws.curated).items() if k != "source"}
+                r["done"].append("collected")
+                state = {**state, "collected": True}
+            if "gate" in todo:
+                got = score_reader(ws, s, state, x.register, registry)
+                r["done"] += got.pop("done")
+                r.update(got)
+        except mixture.NothingToScore as why:
+            r["not_scored"] = str(why)
+        except Exception as e:  # noqa: BLE001 - recorded in full below; the pass goes on
+            r["error"] = f"{type(e).__name__}: {e}"[:500]
         record["readers"].append(r)
     if x.launch and plan["launch"]:
         res = subprocess.run(["bash", str(ROOT / "retrain/launch_crossfit.sh"), str(CURATED / plan["launch"])], capture_output=True, text=True, cwd=ROOT)
@@ -293,7 +373,9 @@ def main() -> None:
     (REVIEWS / f"cycle-{now.strftime('%Y-%m-%d-%H%M')}.json").write_text(text)  # one record per pass, never overwritten
     (REVIEWS / "cycle-latest.json").write_text(text)
     print(json.dumps({"queue": record["queue"], "launch": record["launch"],
-                      "readers": [{k: r[k] for k in ("reader", "scans", "due", "actions", "done")} for r in record["readers"]]}, indent=1, default=str))
+                      "readers": [{k: r.get(k) for k in ("reader", "scans", "due", "actions", "done", "not_scored", "error")} for r in record["readers"]]}, indent=1, default=str))
+    if any("error" in r for r in record["readers"]):
+        raise SystemExit(1)  # the record is written; a scheduler must still see that a reader's pass failed
 
 
 if __name__ == "__main__":

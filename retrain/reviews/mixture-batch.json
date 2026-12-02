@@ -102,7 +102,7 @@
      ]
     }
    },
-   "extra_marks_per_scan": 0.32
+   "extra_marks_per_scan": 0.35
   },
   "nnunet24": {
    "name": "nnU-Net BraTS 2024",
@@ -201,7 +201,7 @@
      ]
     }
    },
-   "extra_marks_per_scan": 0.16
+   "extra_marks_per_scan": 0.18
   },
   "brats23_1": {
    "name": "BraTS-METS 2023 winner",
@@ -300,7 +300,7 @@
      ]
     }
    },
-   "extra_marks_per_scan": 0.31
+   "extra_marks_per_scan": 0.34
   },
   "aurora": {
    "name": "AURORA, contrast T1",
@@ -499,105 +499,6 @@
     }
    },
    "extra_marks_per_scan": 1.36
-  },
-  "curated": {
-   "name": "Curated model (fine-tuned on the reader's corrections)",
-   "all_lesions": {
-    "under 2 mm": {
-     "outlined": 3,
-     "of": 164,
-     "patients": 12,
-     "ci95": [
-      0.006,
-      0.052
-     ],
-     "ci95_by_patient": [
-      0.0,
-      0.094
-     ]
-    },
-    "2 to under 5 mm": {
-     "outlined": 224,
-     "of": 701,
-     "patients": 20,
-     "ci95": [
-      0.286,
-      0.355
-     ],
-     "ci95_by_patient": [
-      0.236,
-      0.471
-     ]
-    },
-    "5 to under 10 mm": {
-     "outlined": 327,
-     "of": 451,
-     "patients": 20,
-     "ci95": [
-      0.682,
-      0.764
-     ],
-     "ci95_by_patient": [
-      0.587,
-      0.845
-     ]
-    },
-    "10 mm or more": {
-     "outlined": 129,
-     "of": 148,
-     "patients": 17,
-     "ci95": [
-      0.808,
-      0.916
-     ],
-     "ci95_by_patient": [
-      0.665,
-      0.985
-     ]
-    }
-   },
-   "hard_calls": {
-    "under 2 mm": {
-     "outlined": 0,
-     "of": 26,
-     "patients": 11,
-     "ci95": [
-      0.0,
-      0.129
-     ],
-     "ci95_by_patient": [
-      0.0,
-      0.0
-     ]
-    },
-    "2 to under 5 mm": {
-     "outlined": 55,
-     "of": 160,
-     "patients": 19,
-     "ci95": [
-      0.275,
-      0.42
-     ],
-     "ci95_by_patient": [
-      0.184,
-      0.59
-     ]
-    },
-    "5 to under 10 mm": {
-     "outlined": 60,
-     "of": 91,
-     "patients": 12,
-     "ci95": [
-      0.557,
-      0.748
-     ],
-     "ci95_by_patient": [
-      0.231,
-      0.942
-     ]
-    }
-   },
-   "extra_marks_per_scan": 0.66
   },
   "any expert (the ceiling)": {
    "name": "any expert (the ceiling)",
@@ -822,34 +723,34 @@
       0.433
      ],
      "ci95_by_patient": [
-      0.289,
-      0.538
+      0.285,
+      0.539
      ]
     },
     "5 to under 10 mm": {
-     "outlined": 353,
+     "outlined": 356,
      "of": 451,
      "patients": 20,
      "ci95": [
-      0.742,
-      0.818
+      0.749,
+      0.824
      ],
      "ci95_by_patient": [
-      0.62,
-      0.895
+      0.614,
+      0.903
      ]
     },
     "10 mm or more": {
-     "outlined": 130,
+     "outlined": 129,
      "of": 148,
      "patients": 17,
      "ci95": [
-      0.816,
-      0.922
+      0.808,
+      0.916
      ],
      "ci95_by_patient": [
-      0.674,
-      0.992
+      0.67,
+      0.985
      ]
     }
    },
@@ -876,25 +777,25 @@
       0.577
      ],
      "ci95_by_patient": [
-      0.242,
-      0.686
+      0.248,
+      0.684
      ]
     },
     "5 to under 10 mm": {
-     "outlined": 62,
+     "outlined": 61,
      "of": 91,
      "patients": 12,
      "ci95": [
-      0.58,
-      0.768
+      0.569,
+      0.758
      ],
      "ci95_by_patient": [
-      0.221,
-      0.971
+      0.208,
+      0.966
      ]
     }
    },
-   "extra_marks_per_scan": 0.35
+   "extra_marks_per_scan": 0.41
   }
  },
  "experts": [
@@ -902,8 +803,7 @@
   "nnunet24",
   "brats23_1",
   "aurora",
-  "aurora_t1_t1c_flair",
-  "curated"
+  "aurora_t1_t1c_flair"
  ],
  "minus_qtim_on_hard_calls": {
   "mixture": {
@@ -922,33 +822,35 @@
     ]
    },
    "5 to under 10 mm": {
-    "difference": 3,
+    "difference": 2,
     "ci95_by_patient": [
      0.0,
-     8.0
+     6.0
     ]
    }
-  },
-  "curated": {
+  }
+ },
+ "differences_on_hard_calls": {
+  "mixture minus qtim": {
    "under 2 mm": {
-    "difference": -2,
+    "difference": 0,
     "ci95_by_patient": [
-     -5.0,
+     0.0,
      0.0
     ]
    },
    "2 to under 5 mm": {
-    "difference": -24,
+    "difference": 1,
     "ci95_by_patient": [
-     -64.025,
-     4.0
+     -3.0,
+     5.0
     ]
    },
    "5 to under 10 mm": {
-    "difference": 1,
+    "difference": 2,
     "ci95_by_patient": [
-     -5.0,
-     9.0
+     0.0,
+     6.0
     ]
    }
   }
@@ -960,64 +862,64 @@
  },
  "thresholds_by_held_out_patient": {
   "BMETS0014": {
-   "threshold": 0.6812354581229406
+   "threshold": 0.6848207896903992
   },
   "BMETS0031": {
-   "threshold": 0.7001644858645882
+   "threshold": 0.6793534807047663
   },
   "BMETS0058": {
-   "threshold": 0.6833350089836441
+   "threshold": 0.6726542014322565
   },
   "BMETS0063": {
-   "threshold": 0.7043896956428662
+   "threshold": 0.6941401401862008
   },
   "BMETS0073": {
-   "threshold": 0.6402831519923806
+   "threshold": 0.639139800308432
   },
   "BMETS0076": {
-   "threshold": 0.725348458720182
+   "threshold": 0.6461266892604708
   },
   "BMETS0121": {
-   "threshold": 0.7371509938664651
+   "threshold": 0.6371324868613691
   },
   "BMETS0122": {
-   "threshold": 0.6899298755518826
+   "threshold": 0.6941856110155854
   },
   "BMETS0136": {
-   "threshold": 0.6311035790763904
+   "threshold": 0.6311163908142249
   },
   "BMETS0164": {
-   "threshold": 0.6787013947256577
+   "threshold": 0.661460655288193
   },
   "BMETS0177": {
-   "threshold": 0.6533165099108587
+   "threshold": 0.6710847671680624
   },
   "BMETS0193": {
-   "threshold": 0.6653152795421633
+   "threshold": 0.6684953299549125
   },
   "BMETS0219": {
-   "threshold": 0.6618263694312692
+   "threshold": 0.6447084397345422
   },
   "BMETS0230": {
-   "threshold": 0.6634661852522915
+   "threshold": 0.6580478603746188
   },
   "BMETS0243": {
-   "threshold": 0.646520120231617
+   "threshold": 0.6614252661486412
   },
   "BMETS0248": {
-   "threshold": 0.6876884837470986
+   "threshold": 0.6156993851446915
   },
   "BMETS0251": {
-   "threshold": 0.6629745454722835
+   "threshold": 0.656312720083555
   },
   "BMETS0253": {
-   "threshold": 0.6655884108108288
+   "threshold": 0.6753258013677943
   },
   "BMETS0265": {
-   "threshold": 0.6908965275595024
+   "threshold": 0.6570051513527522
   },
   "BMETS0299": {
-   "threshold": 0.636633710721745
+   "threshold": 0.6204908641539226
   }
  },
  "single_experts_reproduce_the_batch": {
@@ -1033,8 +935,7 @@
    "nnunet24",
    "brats23_1",
    "aurora",
-   "aurora_t1_t1c_flair",
-   "curated"
+   "aurora_t1_t1c_flair"
   ],
   "features": [
    "qtim marked",
@@ -1052,122 +953,105 @@
    "aurora_t1_t1c_flair marked",
    "aurora_t1_t1c_flair marked, under 5 mm",
    "aurora_t1_t1c_flair volume (log)",
-   "curated marked",
-   "curated marked, under 5 mm",
-   "curated volume (log)",
    "share of experts marking",
    "size (log mm)",
    "3 T scan",
-   "radiation before",
+   "radiation since the previous scan",
    "resection cavity"
   ],
-  "intercept": 3.0521,
+  "intercept": 3.1335,
   "weights": {
-   "qtim marked": 0.7747,
-   "qtim marked, under 5 mm": 0.2145,
-   "qtim volume (log)": 0.7198,
-   "nnunet24 marked": 0.4081,
-   "nnunet24 marked, under 5 mm": -0.2673,
-   "nnunet24 volume (log)": -0.1321,
-   "brats23_1 marked": 0.0334,
-   "brats23_1 marked, under 5 mm": 0.3344,
-   "brats23_1 volume (log)": -0.4442,
-   "aurora marked": 0.5897,
-   "aurora marked, under 5 mm": -0.2903,
-   "aurora volume (log)": -0.5282,
-   "aurora_t1_t1c_flair marked": -0.5867,
-   "aurora_t1_t1c_flair marked, under 5 mm": 0.3842,
-   "aurora_t1_t1c_flair volume (log)": 0.1946,
-   "curated marked": 0.1701,
-   "curated marked, under 5 mm": 0.2406,
-   "curated volume (log)": 1.1603,
-   "share of experts marking": 0.3325,
-   "size (log mm)": 0.265,
-   "3 T scan": 0.0301,
-   "radiation before": -0.0838,
-   "resection cavity": -0.4608
+   "qtim marked": 0.8426,
+   "qtim marked, under 5 mm": -0.0807,
+   "qtim volume (log)": 0.6572,
+   "nnunet24 marked": 0.5076,
+   "nnunet24 marked, under 5 mm": 0.144,
+   "nnunet24 volume (log)": -0.0692,
+   "brats23_1 marked": 0.1145,
+   "brats23_1 marked, under 5 mm": 0.2178,
+   "brats23_1 volume (log)": 0.2871,
+   "aurora marked": 0.5281,
+   "aurora marked, under 5 mm": -0.2824,
+   "aurora volume (log)": -0.1043,
+   "aurora_t1_t1c_flair marked": -0.894,
+   "aurora_t1_t1c_flair marked, under 5 mm": 0.3575,
+   "aurora_t1_t1c_flair volume (log)": 0.5952,
+   "share of experts marking": 0.3081,
+   "size (log mm)": -0.054,
+   "3 T scan": 0.0719,
+   "radiation since the previous scan": -0.1793,
+   "resection cavity": -0.2693
   },
   "mean": [
-   0.768219,
-   0.302632,
-   3.134198,
-   0.588057,
-   0.159919,
-   2.486234,
-   0.684211,
-   0.229757,
-   2.831413,
-   0.230769,
-   0.003036,
-   1.237005,
-   0.316802,
-   0.072874,
-   1.368079,
-   0.72166,
-   0.26417,
-   2.965241,
-   0.551619,
-   1.889382,
-   0.791498,
-   0.182186,
-   0.203441
+   0.811301,
+   0.333689,
+   3.309386,
+   0.621535,
+   0.182303,
+   2.626288,
+   0.721748,
+   0.25693,
+   2.989023,
+   0.244136,
+   0.003198,
+   1.309546,
+   0.334755,
+   0.077825,
+   1.446243,
+   0.546695,
+   1.905746,
+   0.801706,
+   0.179104,
+   0.192964
   ],
   "sd": [
-   0.42197,
-   0.459397,
-   2.325961,
-   0.492185,
-   0.366531,
-   2.513537,
-   0.46483,
-   0.420677,
-   2.463585,
-   0.421325,
-   0.05502,
-   2.441348,
-   0.465229,
-   0.25993,
-   2.433507,
-   0.448182,
-   0.44089,
-   2.413763,
-   0.298219,
-   0.615421,
-   0.406238,
-   0.385998,
-   0.402558
+   0.39127,
+   0.47153,
+   2.266189,
+   0.485004,
+   0.386094,
+   2.511652,
+   0.448138,
+   0.43694,
+   2.437986,
+   0.429574,
+   0.056463,
+   2.492949,
+   0.471905,
+   0.267896,
+   2.478448,
+   0.280524,
+   0.616981,
+   0.398715,
+   0.38344,
+   0.394625
   ],
-  "threshold": 0.6828,
+  "threshold": 0.6847,
   "trust": {
    "qtim": {
-    "under 5 mm": 0.9336,
-    "5 to under 10 mm": 0.9814,
-    "10 mm or more": 0.993
+    "under 5 mm": 0.9333,
+    "5 to under 10 mm": 0.9839,
+    "10 mm or more": 0.9929
    },
    "nnunet24": {
-    "under 5 mm": 0.9375,
-    "5 to under 10 mm": 0.9861,
+    "under 5 mm": 0.9422,
+    "5 to under 10 mm": 0.9856,
     "10 mm or more": 0.9928
    },
    "brats23_1": {
-    "under 5 mm": 0.9214,
-    "5 to under 10 mm": 0.9777,
+    "under 5 mm": 0.9218,
+    "5 to under 10 mm": 0.9801,
     "10 mm or more": 0.9928
    },
    "aurora": {
     "under 5 mm": 0.4,
-    "5 to under 10 mm": 0.9722,
+    "5 to under 10 mm": 0.9725,
     "10 mm or more": 0.9752
    },
    "aurora_t1_t1c_flair": {
-    "under 5 mm": 0.2973,
-    "5 to under 10 mm": 0.7091,
-    "10 mm or more": 0.8519
-   },
-   "curated": {
-    "under 5 mm": 0.8403,
-    "5 to under 10 mm": 0.9776,
-    "10 mm or more": 0.9792
+    "under 5 mm": 0.3067,
+    "5 to under 10 mm": 0.7117,
+    "10 mm or more": 0.8507
    }
   }
  }

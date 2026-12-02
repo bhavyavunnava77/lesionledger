@@ -179,7 +179,14 @@ class GateOnTheCrossFit(unittest.TestCase):
                               "outlined_by": {"qtim": i == 0 or i >= 3, "nnunet24": i >= 3, mixture.CURATED: True, "mixture": i >= 3}})
         for k in ("qtim", "nnunet24", mixture.CURATED, "mixture"):
             methods[k] = {"name": k, "extra_marks_per_scan": 0.2}
-        g = cycle.gate_all({"lesions": table, "methods": methods, "scans": 12})
+        keys = ("qtim", "nnunet24", mixture.CURATED, "mixture")
+        test_p = [p for p in range(12) if cycle.is_test(f"P{p:02d}")]
+        # extra marks: the curated model makes one on every test patient's scan and none elsewhere
+        by_scan = {k: {f"P{p:02d}_01": int(k == mixture.CURATED and p in test_p) for p in range(12)} for k in keys}
+        g = cycle.gate_all({"lesions": table, "methods": methods, "scans": 12, "extra_marks_by_scan": by_scan})
+        if test_p:  # the frozen-test gate is given the test scans' own extra marks, not every scan's
+            frozen = g["curated against qtim"]["frozen_test_patients"]
+            self.assertEqual(frozen["scans"], len(test_p))
         self.assertEqual(set(g), {"curated against nnunet24", "curated against qtim", "mixture against qtim"})
         self.assertTrue(g["curated against qtim"]["every_patient_never_seen"]["passed"])
         self.assertTrue(any("beyond chance" in r for r in g["curated against nnunet24"]["every_patient_never_seen"]["reasons"]))
@@ -206,3 +213,99 @@ class CadencePerReader(unittest.TestCase):
         self.assertFalse(due(reader_set, reg, now)["due"])            # nothing new for dr-a
         self.assertTrue(due(other, reg, now)["due"])                  # dr-b has their own cadence
         self.assertTrue(due(shared, reg, now)["due"])                 # and so does the shared model
+
+
+class LaunchRules(unittest.TestCase):
+    NOW = None
+
+    def setUp(self):
+        from datetime import datetime, timezone
+        self.now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+
+    def test_a_finished_run_is_registered_before_anything_new_starts_for_that_reader(self):
+        # one more correction after the run finished gives the set a new name; it still may not start
+        e = entry("dr-a", True, {**DONE, "collected": True, "registered": False, "set": "reader-dr-a-aaaaaaaaaaaa", "launched": ["20261219-100000"]})
+        self.assertEqual(cycle.may_launch(e, self.now), (False, None))
+        self.assertIsNone(cycle.plan_pass([e], {}, self.now)["launch"])
+
+    def test_one_failed_fold_beside_running_folds_is_still_busy(self):
+        st = {"exists": True, "finished": False, "failed": ["f0"], "collected": False, "machines_in_use": True, "launched": ["20261220-000000"]}
+        self.assertTrue(cycle.in_flight(st))
+        plan = cycle.plan_pass([entry("dr-a", True, st), entry("dr-b", True)], {}, self.now)
+        self.assertIsNone(plan["launch"])
+        self.assertEqual(plan["per_reader"]["dr-a"], ["report the failed run", "wait for the run"])
+
+    def test_a_failed_run_is_started_once_more_then_waits_for_a_person(self):
+        failed = {"exists": True, "finished": False, "failed": ["f0"], "collected": False, "machines_in_use": False}
+        once = entry("dr-a", True, {**failed, "launched": ["20261218-100000"]})
+        self.assertTrue(cycle.may_launch(once, self.now)[0])
+        twice = entry("dr-a", True, {**failed, "launched": ["20261218-100000", "20261219-100000"]})
+        ok, why = cycle.may_launch(twice, self.now)
+        self.assertFalse(ok)
+        self.assertIn("a person should look", why)
+        self.assertIn("a person should look", cycle.plan_pass([twice], {}, self.now)["per_reader"]["dr-a"][-1])
+        long_ago = entry("dr-a", True, {**failed, "launched": ["20261001-100000", "20261002-100000"]})
+        self.assertTrue(cycle.may_launch(long_ago, self.now)[0])   # outside the 30-day window
+
+
+class Ledger(unittest.TestCase):
+    TEXT = ("0 ll-crossfit-20261201-110000-f0 a reader-dr-a-0123456789ab\n"
+            "1 ll-crossfit-20261201-110000-f1 a reader-dr-a-0123456789ab\n"
+            "0 ll-crossfit-20261201-110000-r1-f0 b reader-dr-a-0123456789ab\n"
+            "a line that is not a job\n\n"
+            "0 ll-crossfit-20261205-090000-f0 a reader-dr-b-0123456789ab\n")
+
+    def test_a_fold_started_again_is_settled_by_which_job_completed(self):
+        last = collect_crossfit.latest_run(self.TEXT, "dr-a")
+        self.assertEqual([j for _, j, _, _ in last], ["ll-crossfit-20261201-110000-r1-f0", "ll-crossfit-20261201-110000-f1"])
+        # the original got a machine and completed; its retry was stopped
+        state = {"ll-crossfit-20261201-110000-f0": "Completed", "ll-crossfit-20261201-110000-r1-f0": "Stopped", "ll-crossfit-20261201-110000-f1": "Completed"}
+        settled = collect_crossfit.latest_run(self.TEXT, "dr-a", state.get)
+        self.assertEqual([j for _, j, _, _ in settled], ["ll-crossfit-20261201-110000-f0", "ll-crossfit-20261201-110000-f1"])
+
+    def test_malformed_lines_are_skipped_and_launches_are_per_reader(self):
+        self.assertEqual(len(collect_crossfit.ledger_rows(self.TEXT)), 4)
+        self.assertEqual(collect_crossfit.launches(self.TEXT, "dr-a"), ["20261201-110000"])
+        self.assertEqual(collect_crossfit.launches(self.TEXT, "dr-b"), ["20261205-090000"])
+
+    def test_run_state_takes_the_completed_job_and_sees_a_machine_still_in_use(self):
+        from retrain.readers import Workspace
+        tmp = Path(tempfile.mkdtemp())
+        ledger = tmp / "ledger"
+        ledger.write_text(self.TEXT)
+        old = collect_crossfit.LEDGER
+        collect_crossfit.LEDGER = ledger
+        try:
+            state = {"ll-crossfit-20261201-110000-f0": "Completed", "ll-crossfit-20261201-110000-r1-f0": "InProgress", "ll-crossfit-20261201-110000-f1": "Completed"}
+            st = cycle.run_state(Workspace("dr-a", base=tmp), {"versions": []}, status=state.get)
+        finally:
+            collect_crossfit.LEDGER = old
+        self.assertEqual(sorted(st["jobs"]), ["ll-crossfit-20261201-110000-f0", "ll-crossfit-20261201-110000-f1"])
+        self.assertTrue(st["finished"])
+        self.assertTrue(st["machines_in_use"])     # the retry still holds a machine
+        self.assertTrue(cycle.in_flight(st))
+
+
+class WhoIsAReader(unittest.TestCase):
+    def test_labels_that_would_share_a_workspace_are_refused_and_shared_is_reserved(self):
+        from retrain.readers import collisions, identity
+        self.assertEqual(identity("Dr Lee"), identity("Dr. Lee"))
+        self.assertEqual(collisions(["Dr Lee", "Dr. Lee", "dr-b"]), {"dr-lee": ["Dr Lee", "Dr. Lee"]})
+        self.assertEqual(collisions(["Dr. Müller", "Dr. Möller"]), {"dr-m-ller": ["Dr. Möller", "Dr. Müller"]})
+        self.assertEqual(collisions(["shared", "dr-a"]), {"shared": ["shared"]})
+        self.assertEqual(collisions(["dr-a", "dr-b"]), {})
+
+    def test_a_readers_test_outline_passes_the_same_rule_as_a_training_label(self):
+        from retrain.contract import Correction
+        from retrain.testset import is_test
+        tmp = Path(tempfile.mkdtemp())
+        test_p = next(f"T{i:03d}" for i in range(500) if is_test(f"T{i:03d}"))
+        mask = tmp / "m.nii.gz"
+        nib.save(nib.Nifti1Image(np.zeros((4, 4, 4), np.uint8), np.eye(4)), str(mask))
+        def c(scan, seconds, shown, reader="dr-a"):
+            return Correction(test_p, scan, reader, mask, seconds, "nnU-Net 1", shown, f"2026-12-0{scan}")
+        sets, refused = cycle.label_sets(False, [c("01", 3, False), c("02", 90, True), c("03", 90, False), c("01", 90, False, "Dr B"), c("01", 90, False, "dr b")], curated=tmp / "curated")
+        mine = next(s for s in sets if s.get("reader") == "dr-a")
+        self.assertEqual(sorted(mine["test_labels"]), [f"{test_p}_03"])     # 3 seconds, and expert outline on screen: set aside
+        self.assertEqual(refused, {"dr-b": ["Dr B", "dr b"]})
+        self.assertEqual([s.get("reader") for s in sets], [None, "dr-a"])   # neither colliding label gets a set

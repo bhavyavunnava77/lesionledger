@@ -15,15 +15,15 @@ The stages that do not need reader data are tested and run today on real results
 | 3. Freeze a test set by patient | `testset.py` | Tested. Of the five demo patients, one (BMETS0099) is a test patient. |
 | 4. Train: fine-tune the published model on the curated labels | `train/finetune.py`, `train/entry.sh`, `launch_retrain.sh` | **Run once, as a smoke test** (details below). Never run on readers' corrections. |
 | 5. Gate: score the candidate against the current model, by lesion size | `gate.py` | Tested. Runs today on the two published models: it answers "not enough test data". |
-| 6. Release: registry, shadow first, a person signs | `registry.py`, `registry.json` | Tested. Holds the two published models; no trained version. |
+| 6. Release: registry, shadow first, a person signs | `registry.py`, `registry.json` | Tested. Holds four versions: the two published models, the smoke test (not for use) and the stand-in reader's curated model (a candidate). No version trained on a radiologist's corrections. |
 | Cadence: retrain on data, not on the calendar | `trigger.py` | Tested. Today: "0 new curated scans; a run needs 50". |
 | The monthly review: a fixed day for the check, never for the release | `review.py`, `reviews/` | Tested. Run for 30 Nov 2026: no run due. The AWS schedule is written down below and not set up in any account. |
 | After a run: score it on the held-out scans and enter it in the registry | `collect.py` | Run once, on the smoke test. |
 | A model personalised to one reader: their own corrections only, a few real optimizer steps from the published weights, a checkpoint of its own | `curate.py --reader`, `personalize.py`, `personal/entry.sh`, `launch_personalize.sh`, `collect_personalize.py` | Proven end to end once with **synthetic** edits (1 Dec 2026, SageMaker job lesionledger-personal-20261201-034005-mlg5xlarge, NVIDIA A10G): a correction saved through the app, the reader's set, optimizer steps, a new checkpoint, a strict reload, inference, and the published file unchanged. Three steps moved 282 of the published model's 292 weight tensors (loss 2.30, 2.25, 2.18); the checkpoint (sha256 c9a03bf9…) came back intact, a strict reload gave the trained network's output exactly, and the published file's checksum did not change. The new one-class head after three steps marks most of the patch as lesion: expected, and the reason this proves the mechanism, not quality. The browser test `personalisation end to end` repeats the first half live and checks the job's record. Synthetic edits prove the plumbing; whether a personalised model helps a reader needs real reader sessions, and none has happened. A personalised model is never shown in the app. |
-| A mixture of experts: the published models stay as they are, and a small router learns from the curated labels which expert to trust for which kind of region; refitted on a CPU in seconds at each review | `mixture.py`, `tests/test_mixture.py` | Built and tested. Tried on the model batch with the expert annotation standing in for readers, leaving each patient out in turn (1 Dec 2026, below). It does not beat the best single model, because the models miss the same small foci. Not used in the app. |
+| A mixture of experts: the published models stay as they are, and a small router learns from the curated labels which expert to trust for which kind of region; refitted on a CPU in seconds at each review | `mixture.py`, `tests/test_mixture.py` | Built and tested. Tried on the model batch with the expert annotation standing in for readers, leaving each patient out in turn (1 Dec 2026, below). It does not beat the best single model, because the models miss the same small foci. Never shown as a reader in the app; a reader's own mixture is described on `/reader`. |
 | Every radiologist their own curated model: a workspace per reader (`results/readers/<slug>/`: their curated model's outlines, their mixture rows and report), their own router, their own cadence, their own versions in the registry, their reading time from the trainer; each scored only against their own outlines; a fair queue for the four training machines | `readers.py`, `cycle.py`, `collect_crossfit.py`, `mixture.py` (`build_rows_for`, `lesion_table`), `tests/test_cycle.py` | Built and tested with several synthetic readers. Run for real on the one stand-in reader; no second radiologist exists yet. |
 | The cycle: one pass of the whole loop, on a cadence. It builds the label sets (shared, and one per reader), applies the cadence rule to each, starts one cross-fitted training run, collects it, rebuilds the mixture with the curated model as one more expert, refits that reader's router, gates both against the best published model with the beyond-chance rule, and records the pass | `cycle.py`, `folds.py`, `crossfit/crossfit.py`, `crossfit/entry.sh`, `launch_crossfit.sh`, `collect_crossfit.py`, `tests/test_cycle.py` | Built and tested. Run end to end once, 1 Dec 2026, on the stand-in reader (below). |
-| What readers and judges see | the app: `/models` (what is on AWS now, read from SageMaker and S3 when the page opens; a card per model, the review, the gate), `/reader` (a reader's own summary), `/agreement` (two readers) | Built and tested in the browser. |
+| What readers and judges see | the app: `/models` (what is on AWS now, read from SageMaker and S3 when the page opens; a card per model, the review, the gate), `/reader` (a reader's own summary, their own curated model and their mixture; the shared `/models` page never lists a reader's model), `/agreement` (two readers) | Built and tested in the browser. |
 
 Every threshold is in `config.py` with the reason for it.
 
@@ -46,17 +46,17 @@ The review fixes the day of the check, never the day of a release. If fewer than
 
 ## Why it is built this way
 
-- **A correction is not a label.** One reader's outline is an opinion. A label needs two readers who agree on every region; the rest goes to a third reader. Saves made in seconds, and any made with the expert outline on screen, are set aside.
+- **A correction is not a label.** One reader's outline is an opinion. A label needs two readers who agree on every region; the rest goes to a third reader. Two readers means two people: labels are normalised, so "Dr Lee" and "Dr. Lee" are one reader. A focus both outlined within 3 mm but with no voxel in common goes to the third reader too; it is not lost. Saves made in seconds, and any made with the expert outline on screen, are set aside.
 - **The test set is a rule, not a list.** A patient is in or out by a fixed hash of the patient's id, so nobody can move a patient after seeing results. All scans of a patient go together.
 - **The gate can say "I cannot tell".** With fewer than 30 lesions in a size band, a difference between two models is chance, and the gate does not decide. On the 58 lesions of the demo scans that is its answer.
 - **Retraining starts on data.** Fifty new curated scans from at least ten patients, at most once a month. A weekly run on three corrections is training on noise.
 - **The loop must not feed itself.** A correction that starts from a model's outline inherits its blind spots. The record says what each correction started from (`started_from`, or an empty scan), so a share of from-scratch outlines can be required.
 - **Fine-tuning can forget.** We do not have the base model's training data. The job uses a low learning rate and few epochs, and the gate must include untreated cases before anything is released.
-- **Readers get their work back, not a private model.** Everyone gets the same curated model with its card on `/models`. Each reader gets their own summary on `/reader`: time, decisions, and how far their corrections moved a model's outline.
+- **Readers get their work back.** Everyone shares the published models and, once one exists, the shared curated model, each with its card on `/models`. Each reader also gets their own curated model and their own summary on `/reader`: time, decisions, and how far their corrections moved a model's outline.
 - **Per-reader models are an instrument, not a second reader.** A model trained on one reader's corrections agrees with that reader by construction. It can measure how readers differ; it must not be shown back to the same reader as a second opinion.
 - **Nothing promotes itself.** A version is a candidate until the gate passes and a named person moves it to shadow, where it runs beside the current model before it replaces it.
 
-## What the training job does (when it is first run)
+## What the training job does
 
 `launch_retrain.sh <snapshot>` asks `trigger.py` whether a run is due, then starts one SageMaker GPU job. `train/finetune.py` registers each scan to the BraTS SRI-24 atlas, writes the set in nnU-Net's layout with one class (lesion core, which is what the trainer captures), applies the base model's own preprocessing plan, and fine-tunes from the published weights with a new last layer. It then outlines the held-out scans and writes `run.json`, which pins the version: base weights, label snapshot, settings, weights checksum.
 
@@ -69,17 +69,17 @@ The base model's licence is non-commercial (CC BY-NC 4.0). A fine-tuned version 
 One run of the whole loop on stand-in labels, to prove the code executes. It is not a result about any model.
 
 - **Labels:** `curate.py --from-expert`: the expert outlines of the 16 scans of the four non-test demo patients (snapshot `4e3453355615`). Not reader corrections.
-- **Job:** one SageMaker GPU job (ml.g6.xlarge, NVIDIA L4). Fine-tune of the DKFZ nnU-Net for BraTS 2024 metastases: 2 epochs of 250 iterations, learning rate 0.001, one class (lesion core), 457 seconds of training. Training loss went from -0.21 to -0.61.
+- **Job:** one SageMaker GPU job (ml.g6.xlarge, NVIDIA L4). Fine-tune of the DKFZ nnU-Net for BraTS 2024 metastases: 2 epochs of 250 iterations, learning rate 0.001, one class (lesion core), 457 seconds of training. Training loss went from -0.21 to -0.61 (from the job's log on the day; not in a committed record).
 - **Held out:** the four scans of the test patient (BMETS0099), never in training. The fine-tuned version outlined 4 of 4 lesions from 5 to under 10 mm and 0 of 1 under 5 mm, with no extra marks. The published model it started from: the same lesions, and 1 extra mark.
 - **Gate:** "not enough test data". Five lesions cannot tell two models apart, and the gate says so.
 - **Registry:** entered as `smoke-4e3453355615-2a2416e1`, status "smoke test". It is not shown in the app as a second reader and must not be used.
-- **What it took:** three attempts. The first stopped loading the published weights (the file stores layers that share weights under one name; fixed by letting nnU-Net's own loader fill the network). The second trained, then stopped on the name of the saved checkpoint (fixed). The third completed. 2,906 billable seconds of GPU in all.
+- **What it took:** three attempts. The first stopped loading the published weights (the file stores layers that share weights under one name; fixed by letting nnU-Net's own loader fill the network). The second trained, then stopped on the name of the saved checkpoint (fixed). The third completed. 2,906 billable seconds of GPU in all (read from AWS on the day; not in a committed record).
 
 
 ## The mixture of experts, tried on the model batch (1 Dec 2026)
 
-**The idea.** The experts are five independent published models: QTIM, nnU-Net BraTS 2024, the BraTS-METS 2023 winner, and AURORA in two modes. The 2025 winner is left out because it was very likely trained on these patients.
-- Every region any expert outlines becomes one row. The row records which experts marked it, their volumes, its size, and the scan's context (3 T, radiation before, cavity).
+**The idea.** The experts are four independent published models in five rows: QTIM, nnU-Net BraTS 2024, the BraTS-METS 2023 winner, and AURORA in two modes. The 2025 winner is left out because it was very likely trained on these patients.
+- Every region any expert outlines becomes one row. The row records which experts marked it, their volumes, its size, and the scan's context (3 T, radiation since the previous scan, cavity).
 - A weighted logistic router, with every patient weighing the same, learns which regions the reference keeps.
 - For each region it keeps, the mixture uses the outline of the expert most trusted for regions of that size.
 - In use, the reference is the curated reader labels. The router refits in seconds at every monthly review; no GPU, and no expert forgets anything.
@@ -87,27 +87,28 @@ One run of the whole loop on stand-in labels, to prove the code executes. It is 
 **The test.** On the 20 batch patients, leaving each patient out in turn, with the expert annotation standing in for readers:
 - The router and its threshold are fitted on the other 19 patients.
 - The threshold allows no more extra marks per scan than QTIM alone makes on those patients.
-- Lesions are matched by the app's 3 mm rule. Every single expert scored this way reproduces `docs/batch_scores.json` for all 1464 lesions.
+- Lesions are matched by the app's 3 mm rule. Every single expert scored this way reproduces `docs/batch_scores.json` for all 1464 lesions, and its extra marks per scan.
 
 `python -m retrain.mixture rows` then `python -m retrain.mixture evaluate` writes `reviews/mixture-batch.json` and `mixture/router-batch-expert.json`.
 
 | Hard calls (no expert outline within 3 mm on the scan before) | 2 to under 5 mm | 5 to under 10 mm | Extra marks per scan |
 |---|---|---|---|
-| QTIM alone | 79 / 160 | 59 / 91 | 0.32 |
+| QTIM alone | 79 / 160 | 59 / 91 | 0.35 |
 | Vote of 2 or more experts | 65 / 160 | 60 / 91 | 0.16 |
-| Mixture | 80 / 160 | 61 / 91 | 0.38 |
+| Mixture | 80 / 160 | 61 / 91 | 0.41 |
 | Any expert at all (the ceiling) | 84 / 160 | 64 / 91 | 2.0 |
 
 **What it says:**
 - **No gain over QTIM alone.** The mixture minus QTIM is +1 lesion from 2 to under 5 mm (95% interval over patients −3 to +5) and +2 from 5 to under 10 mm (0 to +6).
 - **The reason is the ceiling.** Even counting every mark of every expert, only 84 of the 160 small hard calls are reached, against 79 for QTIM.
-- **The experts miss the same foci.** 76 of 160 small hard calls from 2 to under 5 mm, and 27 of 91 from 5 to under 10 mm, were outlined by the expert team and by none of the five models. Many of those were faint on the day and clear on the next scan, and the expert team saw every scan.
+- **The experts miss the same foci.** 76 of 160 small hard calls from 2 to under 5 mm, and 27 of 91 from 5 to under 10 mm, were outlined by the expert team and by none of these models, in either AURORA mode. Many of those were faint on the day and clear on the next scan, and the expert team saw every scan.
 - **What follows:** mixing published models cannot close this gap. Only the readers' own corrections, through the retraining loop, can add what no expert learned. Once a fine-tuned model exists, it joins the mixture as another expert, and the router learns from readers when to trust it.
 
 **Limits:**
 - 20 patients, one expert team's outlines, and agreement rather than accuracy.
 - The router's only signals are the experts' masks and the scan's context. Image features, such as how bright a region is, were not tried.
-- The gate in `gate.py` would let this mixture through: it found one more small focus and added fewer than 0.25 extra marks per scan. It does not yet ask whether a gain is beyond chance. The paired interval above shows it is not, and the gate should require that before any release.
+- One more small hard call is not a gain. In the gate's own band (all lesions under 5 mm) this mixture outlined 284 of 865 against QTIM's 285, with 0.41 extra marks per scan against 0.35, and the paired interval above includes zero. The gate now also asks that a gain be beyond chance (`config.MUST_BEAT_CHANCE`, below).
+- The best published model (QTIM) and the mixture's extra-mark budget were chosen on the same 20 patients the gate scores on, so neither is an independent check. That needs patients outside the batch.
 
 ## The cycle, and each reader's curated model (1 Dec 2026)
 
@@ -118,16 +119,20 @@ One run of the whole loop on stand-in labels, to prove the code executes. It is 
 - Each fold's job trains on the other three folds and outlines its own, so every training patient is outlined by a version that never saw it.
 - Every fold also outlines the frozen test patients, and on those the four versions vote; that vote is the release candidate.
 - The jobs reuse the batch's atlas registration, so no scan is registered twice, and the curated model sees exactly the registration the BraTS models saw.
-- The four folds run in parallel, one per GPU type, because the account's limit is four machines.
+- The four folds run in parallel, one per machine type, because the account runs at most four training machines and one of each type.
 
-**The pass, on a cadence.** `python -m retrain.cycle [--stand-in] [--launch] [--register]`:
+**The pass, on a cadence.** `python -m retrain.cycle [--stand-in] [--launch] [--register] [--rescore]`:
 - A daily look is cheap.
 - Training happens at most once a month per set, and only when 50 new scans from 10 patients have arrived (`trigger.py`, now per reader).
-- While a run is in flight, a pass only waits.
-- When it has finished, a pass collects it, rebuilds the mixture with "curated" as a sixth expert, refits that reader's router (`mixture/router-<reader>.json`), and gates both.
-- Gate 1 covers every patient, each outlined by a version that never saw it. Gate 2 covers the frozen test patients alone.
+- While a run is in flight, a pass only waits. Nothing new starts while any job holds a machine, or when AWS cannot be asked.
+- A finished run is collected and registered before anything new starts for that reader.
+- A run that failed is started at most once more in those 30 days (`config.MAX_LAUNCHES_PER_WINDOW`); after that a person looks at it.
+- One reader's failure never stops the others' pass. A scan with nothing to score is recorded, not a crash. Reader labels that would share a workspace are refused and listed in the record.
+- When it has finished, a pass collects it, rebuilds the mixture with "curated" as one more expert, refits that reader's router (`mixture/router-<reader>.json`), and gates both.
+- Gate 1 covers every patient, each outlined by a version that never saw it. Gate 2 covers the frozen test patients alone, with those scans' own extra marks.
 - With `--register`, the result enters the registry as a candidate for that reader; nothing is promoted without a person.
-- Each pass is written to `reviews/cycle-<date>.json`.
+- `--rescore` scores and gates each reader's latest finished run again. With `--register` it replaces a candidate's recorded gate answer and dates the change (`registry.rescore`); a version a person has promoted keeps the answer they signed for.
+- Each pass is written to `reviews/cycle-<date>-<time>.json`, and the newest also to `reviews/cycle-latest.json`.
 - On AWS the pass would be one EventBridge Scheduler rule, `cron(0 13 * * ? *)`, running `python -m retrain.cycle --launch --register`. It is not set up: the account's owner switches on anything that can start GPU jobs.
 
 **The gate now asks about chance.** In the target band (under 5 mm), a candidate's gain over the current model must hold when patients are resampled: the 95% interval of the gain must lie above zero (`config.MUST_BEAT_CHANCE`). Without paired lesions the gate answers as before.
@@ -140,26 +145,26 @@ One run of the whole loop on stand-in labels, to prove the code executes. It is 
 ### The first full cycle, 1 Dec 2026 (stand-in reader)
 
 **What ran.**
-- **Training:** run `ll-crossfit-20261201-152158`. Four folds, 52 to 54 training scans each, fine-tuned from the DKFZ nnU-Net for 10 epochs of 250 iterations at learning rate 0.001.
-- **Machines:** NVIDIA A10G and L4. Three folds had to be moved to other machine types after waiting for AWS capacity.
-- **Compute:** 8,280 billable GPU seconds (2.3 hours), about $3 to $4.
-- **Then:** `python -m retrain.cycle --stand-in --register` collected the folds, rebuilt the mixture with the curated model as a sixth expert, refitted the reader's router (`mixture/router-ucsd-neuroradiologist-stand-in.json`), gated, and entered `curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc` in the registry as a candidate for that reader.
-- **The next pass:** it found the reader's set not due ("0 new curated scans") and did nothing, which is the cadence working.
+- **Training:** run `ll-crossfit-20261201-152158`. Four folds, 50 to 54 training scans each, fine-tuned from the DKFZ nnU-Net for 10 epochs of 250 iterations at learning rate 0.001.
+- **Machines:** NVIDIA A10G and L4, one job per machine type. Folds 1 and 2 ran as first started. Fold 0 was started three times and fold 3 twice, each time on another machine type, after waiting for AWS capacity (from the job list on the launching computer, which git ignores).
+- **Compute:** 8,280 billable GPU seconds (2,371 + 2,279 + 2,061 + 1,569; 2.3 hours), about $3 to $4. Billable seconds and cost were read from AWS on the day and are not in a committed record. The registry holds each fold's training seconds (1,666, 1,612, 1,484 and 995).
+- **Then:** `python -m retrain.cycle --stand-in --register` collected the folds, rebuilt the mixture with the curated model as one more expert, refitted the reader's router (`mixture/router-ucsd-neuroradiologist-stand-in.json`), gated, and entered `curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc` in the registry as a candidate for that reader.
+- **The passes after it:** each found the reader's set not due ("0 new curated scans") and started no new run, which is the cadence working. The finished run was scored and gated again. After the scoring of extra marks changed, the candidate's recorded gate answer in the registry was replaced (`gate_rescored`, 1 Dec 2026); it is still a candidate.
 
 **Results.** Every patient is outlined by a version that never trained on that patient. Lesions are matched by the app's 3 mm rule against the expert annotation.
 
 | | Hard calls, 2 to under 5 mm | Hard calls, 5 to under 10 mm | All lesions under 5 mm (the gate's band) | Extra marks per scan |
 |---|---|---|---|---|
-| nnU-Net BraTS 2024 (where the curated model started) | 45 / 160 | 56 / 91 | 163 / 865 | 0.16 |
-| **Curated model** (fine-tuned on the reader's corrections) | **55 / 160** | **60 / 91** | **227 / 865** | 0.66 |
-| QTIM (best published model) | 79 / 160 | 59 / 91 | 285 / 865 | 0.32 |
-| Mixture of all six | 80 / 160 | 62 / 91 | 284 / 865 | 0.35 |
+| nnU-Net BraTS 2024 (where the curated model started) | 45 / 160 | 56 / 91 | 163 / 865 | 0.18 |
+| **Curated model** (fine-tuned on the reader's corrections) | **55 / 160** | **60 / 91** | **227 / 865** | 0.77 |
+| QTIM (best published model) | 79 / 160 | 59 / 91 | 285 / 865 | 0.35 |
+| Mixture of all six rows | 80 / 160 | 62 / 91 | 284 / 865 | 0.39 |
 
 **The gate's answers:**
 - **Curated model against the model it started from: fail, on extra marks.**
   - The reader's corrections made it outline 64 more lesions under 5 mm.
   - That gain holds beyond chance: 95% interval over patients +25 to +112.
-  - It also made 0.5 more extra marks per scan, and the limit is 0.25.
+  - It also made 0.59 more extra marks per scan (0.77 against 0.18), and the limit is 0.25.
   - In short, the loop moved the model in the right direction, and the gate held it back for its false marks.
 - **Curated model against QTIM: fail.** It is still well below QTIM on small foci: 58 fewer under 5 mm (interval −135 to +4).
 - **Mixture against QTIM: fail, within chance.** It found 1 fewer lesion under 5 mm (interval −11 to +9).
@@ -187,13 +192,14 @@ None of these was run. The stand-in labels are one expert team's outlines, and e
 **Scored on their own outlines.**
 - Lesions, sizes and hard calls come from the reader's own masks (`mixture.lesion_table`).
 - A hard call is judged against that reader's own previous scan. If they did not outline the previous scan, the lesion is not counted as a hard call either way, and the record says the previous scan was not read.
-- Their test-patient outlines are scored on and never trained on.
+- Their test-patient outlines are scored on and never trained on. They pass the same rule as training labels first (not saved too quickly, the expert outline not on screen).
+- An outline saved on the app's cropped display grid is placed on the scan's grid before scoring.
 
 **One pass covers everyone.** `python -m retrain.cycle --launch --register` does the following for each reader:
 - It waits on a run that is in flight.
 - It collects a run that has finished, rebuilds their mixture, refits their router, gates, and registers.
 
-It then starts at most one new run, because one run fills the account's four machines. The queue puts readers without a curated model first, then the most new scans waiting, then name. Each run takes about 40 minutes, so with daily passes and the monthly limit per reader, about 30 readers a month fit before the queue backs up. Past that, ask AWS for more training machines.
+It then starts at most one new run, because one run fills the account's four machines. The queue puts readers without a curated model first, then the most new scans waiting, then name. Each run takes about 40 minutes once its machines have started (the first run's longest fold was billed 2,371 seconds), so with daily passes and the monthly limit per reader, about 30 readers a month fit before the queue backs up. Past that, ask AWS for more training machines.
 
 **The shared model** is trained the same way, from scans two readers agree on, in the workspace `shared`. It is the one model the app may show to everyone, once it passes the gate and a person promotes it.
 
@@ -202,4 +208,4 @@ It then starts at most one new run, because one run fills the account's four mac
 **Not done:**
 - A reader's model starts from the published weights, not from the shared curated model. Starting from the shared model will suit readers with few corrections, once a shared model exists.
 - The training job can register scans outside the model batch (a reader's own cases), but that path has not yet run on AWS.
-- No screen shows a reader their own model yet.
+- `/reader` shows every reader's model held on that computer. The app has no sign-in, so it cannot show each reader only their own.

@@ -26,7 +26,7 @@
   "share of experts marking",
   "size (log mm)",
   "3 T scan",
-  "radiation before",
+  "radiation since the previous scan",
   "resection cavity"
  ],
  "intercept": 3.1335,
@@ -49,7 +49,7 @@
   "share of experts marking": 0.3081,
   "size (log mm)": -0.054,
   "3 T scan": 0.0719,
-  "radiation before": -0.1793,
+  "radiation since the previous scan": -0.1793,
   "resection cavity": -0.2693
  },
  "mean": [
