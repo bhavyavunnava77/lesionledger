@@ -15,7 +15,13 @@ __pycache__/
 # Data: public TCIA collections (CC BY 4.0), cited by DOI in docs/DATA_CHECK.md, not redistributed here
 data/
 webdata/
-results/
+results/*
+# ...except the small records of a reader's curated model that the pages and the documents read
+!results/readers/
+results/readers/*/*
+!results/readers/*/gate.json
+!results/readers/*/mixture_report.json
+!results/readers/*/second_look.json
 
 # AWS: the bucket name belongs to one account
 scripts/aws/.bucket
@@ -29,3 +35,10 @@ scripts/aws/.site
 scripts/aws/.site.tmp
 scripts/aws/.batch_*
 scripts/aws/.crossfit_jobs
+
+# The stage deck: captures, crops and per-slide previews are rebuilt by docs/deck/*.py|*.mjs|render.sh
+docs/deck/assets/
+docs/deck/preview/
+
+# One record per pass of the retraining cycle; the newest is kept as cycle-latest.json
+retrain/reviews/cycle-20*.json

@@ -6,6 +6,7 @@
 *.webp binary
 *.jpg binary
 *.pdf binary
+*.pptx binary
 *.ico binary
 *.woff2 binary
 *.nii binary
@@ -14,7 +15,6 @@
 
 # Generated or recorded by the tools: collapsed in diffs on GitHub.
 package-lock.json linguist-generated=true
-docs/*.svg linguist-generated=true
 retrain/reviews/*.json linguist-generated=true
 retrain/mixture/*.json linguist-generated=true
 docs/registry.json linguist-generated=true
