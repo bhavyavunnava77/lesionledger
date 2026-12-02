@@ -14,3 +14,14 @@ docs/*
 retrain/*
 !retrain/registry.json
 !retrain/reviews
+!retrain/mixture
+retrain/mixture/*
+!retrain/mixture/router-*.json
+# Each reader's scores and gate answers, which the "My summary" page reads. Their outlines stay out.
+!results
+results/*
+!results/readers
+results/readers/*/*
+!results/readers/*/gate.json
+!results/readers/*/mixture_report.json
+!results/readers/*/second_look.json

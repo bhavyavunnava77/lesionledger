@@ -9,7 +9,8 @@ R=us-east-2; N=lesionledger-batch-download
 B=$(cat scripts/aws/.bucket)
 ACCT=$(aws sts get-caller-identity --query Account --output text)
 PREFIX="batch/$(python3 -c 'import json;print(json.load(open("docs/batch_selection.json"))["rule"])')/scans/"
-# TCIA's public Aspera link for UCSD-BMETS-Longitudinal, as shown on the collection page.
+# TCIA's public Aspera link for UCSD-BMETS-Longitudinal, as shown on the collection page. It is not a
+# secret: the long token is TCIA's own public package address (it names their help desk), the same for everyone.
 URL='https://faspex.cancerimagingarchive.net/aspera/faspex/public/package?context=eyJyZXNvdXJjZSI6InBhY2thZ2VzIiwidHlwZSI6ImV4dGVybmFsX2Rvd25sb2FkX3BhY2thZ2UiLCJpZCI6IjEzNDMiLCJwYXNzY29kZSI6ImI5MDI5NmEwNTgxNDhlMGIzZTM1MjY2MDQ4NjRjOWM1ZDQ3YWVkZmMiLCJwYWNrYWdlX2lkIjoiMTM0MyIsImVtYWlsIjoiaGVscEBjYW5jZXJpbWFnaW5nYXJjaGl2ZS5uZXQifQ=='
 STATE=scripts/aws/.batch_download
 

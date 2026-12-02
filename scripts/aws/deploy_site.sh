@@ -28,8 +28,10 @@ upload() {
   local zip; zip=$(mktemp -d)/source.zip
   # An allow-list, as in .dockerignore. No env file, no scripts but the build recipe.
   zip -q -r "$zip" package.json package-lock.json next.config.ts tsconfig.json Dockerfile .dockerignore src public \
-    docs/*.json retrain/registry.json retrain/reviews scripts/aws/site/buildspec.yml -x '*.DS_Store'
-  if unzip -l "$zip" | grep -E '(^|/)\.env'; then echo "An env file got into the zip. Stopping."; exit 1; fi
+    docs/*.json retrain/registry.json retrain/reviews retrain/mixture/router-*.json \
+    results/readers/*/gate.json results/readers/*/mixture_report.json results/readers/*/second_look.json \
+    scripts/aws/site/buildspec.yml -x '*.DS_Store'
+  if zipinfo -1 "$zip" | grep -E '(^|/)\.env'; then echo "An env file got into the zip. Stopping."; exit 1; fi
   aws s3 cp "$zip" "s3://${B}/site/source.zip" --region $R --only-show-errors
   aws s3 sync webdata/ "s3://${B}/site/webdata/" --region $R --delete --only-show-errors --exclude '*.DS_Store'
   echo "uploaded: source $(du -h "$zip" | cut -f1), display files $(du -sh webdata | cut -f1)"

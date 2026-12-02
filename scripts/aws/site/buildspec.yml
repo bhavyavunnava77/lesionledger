@@ -12,8 +12,8 @@ phases:
   build:
     commands:
       - docker build -t "${REPO}:${TAG}" .
-      # The finished image is searched for the two key names before it may leave the build machine.
-      - if docker run --rm --entrypoint sh "${REPO}:${TAG}" -c 'env; ls -A /app' | grep -E 'ANTHROPIC_API_KEY|SIIM_API_KEY|^\.env'; then echo "A key or env file is in the image. Refusing to push."; exit 1; fi
+      # The finished image is searched for every key name the app reads before it may leave the build machine.
+      - if docker run --rm --entrypoint sh "${REPO}:${TAG}" -c 'env; ls -A /app' | grep -E 'ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|SIIM_API_KEY|LESIONLEDGER_DICOMWEB_AUTH|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|^\.env'; then echo "A key or env file is in the image. Refusing to push."; exit 1; fi
   post_build:
     commands:
       - docker push "${REPO}:${TAG}"

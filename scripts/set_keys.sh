@@ -39,10 +39,6 @@ fi
 if [ -n "$CLAUDE" ]; then
   put .env.local ANTHROPIC_API_KEY "$CLAUDE"
   echo "Claude key saved for LesionLedger."
-  if [ -d ../radmosaic ]; then
-    read -r -p "Use the same Claude key for RadMosaic? [y/N] " yn
-    case "$yn" in [Yy]*) put ../radmosaic/.env.local ANTHROPIC_API_KEY "$CLAUDE"; echo "Claude key saved for RadMosaic." ;; esac
-  fi
 fi
 if [ -n "$SIIM" ]; then
   put .env.local SIIM_API_KEY "$SIIM"

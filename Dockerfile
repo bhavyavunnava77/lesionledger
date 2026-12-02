@@ -3,8 +3,8 @@
 # What goes in is an allow-list (.dockerignore): source, the display files, and the result
 # records the pages read. No .env file, no key, no scripts, no raw data. LESIONLEDGER_PUBLIC=1
 # also switches off, in code, everything that sends or keeps: the hackathon-server key, saved
-# corrections, and the AWS connection. Claude is not connected on this copy (no key), so the
-# two Claude steps say so and the rule-based checks still work.
+# corrections, the AWS connection and Claude. The two Claude steps say so on screen, and the
+# rule-based checks still work.
 #
 # Built on AWS by CodeBuild (scripts/aws/site/buildspec.yml); see scripts/aws/deploy_site.sh.
 FROM public.ecr.aws/docker/library/node:24-bookworm-slim
