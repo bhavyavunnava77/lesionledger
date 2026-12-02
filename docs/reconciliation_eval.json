@@ -1,0 +1,231 @@
+{
+ "what": "A controlled evaluation of the sign-off check (the rule in src/lib/domain/draft.ts) on reports with known content: accurate, with one lesion left out, with an incorrect statement, and with uncertain findings. Written by evaluation/reconciliation.eval.ts.",
+ "limits": "Functional evaluation of a rule on five hand-picked public patients, with reports written by fixed templates. Not clinical validation; not a rate for real radiology reports. The reader's sentence links (the Claude step) are not included.",
+ "data": {
+  "patients": 5,
+  "pairs_of_consecutive_scans": 15,
+  "pairs_with_a_flagged_lesion": 9,
+  "flagged_lesions": 16
+ },
+ "summary": {
+  "should_be_raised": {
+   "cases": 111,
+   "raised": 88,
+   "missed": 23
+  },
+  "should_stay_quiet": {
+   "cases": 112,
+   "quiet": 104,
+   "false_alerts": 8
+  },
+  "pairs_with_nothing_flagged": {
+   "pairs": 6,
+   "false_alerts": 0
+  }
+ },
+ "scenarios": [
+  {
+   "scenario": "accurate, the tool's sentences",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "accurate, the reader's own words",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "omission: no flagged lesion is mentioned",
+   "should": "raise the lesion",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "omission of one lesion, the tool's sentences (no other lesion of its kind is described)",
+   "should": "raise the lesion",
+   "cases": 8,
+   "correct": 8,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "omission of one lesion, the reader's own words (no other lesion of its kind is described)",
+   "should": "raise the lesion",
+   "cases": 8,
+   "correct": 8,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "incorrect: the report denies it",
+   "should": "raise the lesion",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "incorrect: the reader's own words name the wrong side",
+   "should": "raise the lesion",
+   "cases": 15,
+   "correct": 0,
+   "wrong": 15,
+   "wrong_examples": [
+    {
+     "patient": "BMETS0099",
+     "scans": "2-3",
+     "lesion": "L2",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 2.0 mm enhancing lesion in the left hemisphere."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "1-2",
+     "lesion": "L17",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 3.8 mm enhancing lesion in the left hemisphere."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "2-3",
+     "lesion": "L20",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 5.5 mm enhancing lesion in the left hemisphere. New 3.8 mm enhancing lesion in the left hemisphere. The lesion in the right hemisphere has increased in size, now measuring 11 mm. New 6.4 mm enhancing lesion in the left hemisphere."
+    }
+   ]
+  },
+  {
+   "scenario": "uncertain: with the tool's sentence",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "uncertain: left out of the report",
+   "should": "raise the lesion",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "limited: with the tool's sentence",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "limited: left out of the report",
+   "should": "raise the lesion",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "uncertain: in the reader's own words",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 8,
+   "wrong": 8,
+   "wrong_examples": [
+    {
+     "patient": "BMETS0099",
+     "scans": "2-3",
+     "lesion": "L2",
+     "change": "new",
+     "coverage": "unaddressed",
+     "report": "Comparison is made with the prior examination. 2.0 mm enhancing focus in the right hemisphere, indeterminate; attention on follow-up."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "1-2",
+     "lesion": "L17",
+     "change": "new",
+     "coverage": "unaddressed",
+     "report": "Comparison is made with the prior examination. 3.8 mm enhancing focus in the right hemisphere, indeterminate; attention on follow-up."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "2-3",
+     "lesion": "L2",
+     "change": "larger",
+     "coverage": "unaddressed",
+     "report": "Comparison is made with the prior examination. New 6.4 mm enhancing lesion in the right hemisphere. New 5.5 mm enhancing lesion in the left hemisphere. New 3.8 mm enhancing lesion in the left hemisphere. 11 mm enhancing focus in the right hemisphere, indeterminate; attention on follow-up."
+    }
+   ]
+  },
+  {
+   "scenario": "set aside by the reader (same as prior)",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "set aside by the reader (not a lesion)",
+   "should": "stay quiet",
+   "cases": 16,
+   "correct": 16,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "omission of one lesion, the tool's sentences (another lesion of its kind is described)",
+   "should": "raise the lesion",
+   "cases": 8,
+   "correct": 8,
+   "wrong": 0,
+   "wrong_examples": []
+  },
+  {
+   "scenario": "omission of one lesion, the reader's own words (another lesion of its kind is described)",
+   "should": "raise the lesion",
+   "cases": 8,
+   "correct": 0,
+   "wrong": 8,
+   "wrong_examples": [
+    {
+     "patient": "BMETS0105",
+     "scans": "2-3",
+     "lesion": "L20",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 5.5 mm enhancing lesion in the left hemisphere. New 3.8 mm enhancing lesion in the left hemisphere. The lesion in the right hemisphere has increased in size, now measuring 11 mm."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "2-3",
+     "lesion": "L19",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 6.4 mm enhancing lesion in the right hemisphere. New 3.8 mm enhancing lesion in the left hemisphere. The lesion in the right hemisphere has increased in size, now measuring 11 mm."
+    },
+    {
+     "patient": "BMETS0105",
+     "scans": "2-3",
+     "lesion": "L18",
+     "change": "new",
+     "coverage": "general",
+     "report": "Comparison is made with the prior examination. New 6.4 mm enhancing lesion in the right hemisphere. New 5.5 mm enhancing lesion in the left hemisphere. The lesion in the right hemisphere has increased in size, now measuring 11 mm."
+    }
+   ]
+  }
+ ]
+}
