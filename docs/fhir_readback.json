@@ -1,0 +1,68 @@
+{
+ "what": "The app's FHIR findings read back by programs that did not write them (scripts/read_fhir.py). Agreement of identifiers and measured values, not a clinical check.",
+ "bundle": "BMETS0105_scan2_findings.fhir.json",
+ "checked_at": "2026-12-02T04:37:18Z",
+ "bundle_alone": {
+  "reader": "scripts/read_fhir.py (Python standard library)",
+  "resources": {
+   "Patient": 1,
+   "ImagingStudy": 1,
+   "Observation": 1,
+   "Provenance": 1,
+   "DiagnosticReport": 1
+  },
+  "findings": [
+   {
+    "lesion": "L17",
+    "tracking_uid": "1.2.826.0.1.3680043.8.498.96658059838077758787752718448892654354",
+    "status": "preliminary",
+    "long_axis_mm": 3.8,
+    "volume_ml": 0.0186,
+    "body_site": "Brain, right",
+    "patient": "BMETS0105",
+    "study_uid": "1.2.826.0.1.3680043.8.498.12047394300416232241076389112289799610",
+    "has_provenance": true
+   }
+  ],
+  "problems": []
+ },
+ "against_the_dicom_record": {
+  "findings": [
+   {
+    "lesion": "L17",
+    "study_found_in_dicom_record": true,
+    "tracking_uid_equal": true,
+    "long_axis_equal": true,
+    "volume_equal": true
+   }
+  ],
+  "problems": []
+ },
+ "from_the_server": {
+  "server": "https://hackathon.siim.org/fhir-r4",
+  "software": {
+   "name": "HAPI FHIR Server",
+   "version": "8.12.0"
+  },
+  "fhir_version": "4.0.1",
+  "findings": [
+   {
+    "lesion": "L17",
+    "found_by_tracking_uid": true,
+    "server_id": "Observation/39346",
+    "last_updated": "2026-12-02T03:51:01.483+00:00",
+    "lesion_equal": true,
+    "tracking_uid_equal": true,
+    "status_equal": true,
+    "long_axis_mm_equal": true,
+    "volume_ml_equal": true,
+    "body_site_equal": true,
+    "patient_equal": true,
+    "study_uid_equal": true,
+    "provenance_on_server": true
+   }
+  ],
+  "problems": []
+ },
+ "ok": true
+}

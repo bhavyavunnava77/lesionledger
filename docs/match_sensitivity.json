@@ -1,0 +1,55 @@
+{
+ "what": "Sensitivity of the lesion-matching rule to its link distance, over the expert annotation files of UCSD-BMETS-Longitudinal (scripts/match_sensitivity.py). Counts of what the rule does, not a measure of which distance is right.",
+ "collection": "UCSD-BMETS-Longitudinal v1 (TCIA, DOI 10.7937/5ejb-9g94)",
+ "patients": 300,
+ "scans": 1065,
+ "skipped_grid_mismatch": [],
+ "app_link_mm": 3.0,
+ "by_link_mm": {
+  "1.0": {
+   "ambiguous_matches": 528,
+   "historical_eligible": 1284,
+   "historical_matches": 162,
+   "lesions": 6243,
+   "lesions_with_an_ambiguous_match": 286,
+   "links": 4839,
+   "patients_with_historical_match": 35
+  },
+  "2.0": {
+   "ambiguous_matches": 600,
+   "historical_eligible": 1244,
+   "historical_matches": 160,
+   "lesions": 6047,
+   "lesions_with_an_ambiguous_match": 328,
+   "links": 4771,
+   "patients_with_historical_match": 37
+  },
+  "3.0": {
+   "ambiguous_matches": 670,
+   "historical_eligible": 1211,
+   "historical_matches": 153,
+   "lesions": 5911,
+   "lesions_with_an_ambiguous_match": 368,
+   "links": 4735,
+   "patients_with_historical_match": 36
+  },
+  "4.0": {
+   "ambiguous_matches": 757,
+   "historical_eligible": 1174,
+   "historical_matches": 151,
+   "lesions": 5787,
+   "lesions_with_an_ambiguous_match": 414,
+   "links": 4694,
+   "patients_with_historical_match": 36
+  },
+  "5.0": {
+   "ambiguous_matches": 810,
+   "historical_eligible": 1147,
+   "historical_matches": 144,
+   "lesions": 5681,
+   "lesions_with_an_ambiguous_match": 442,
+   "links": 4633,
+   "patients_with_historical_match": 34
+  }
+ }
+}

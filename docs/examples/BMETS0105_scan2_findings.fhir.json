@@ -1,0 +1,335 @@
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "timestamp": "2026-12-02T04:37:17.896Z",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:efcdb91c-163b-4330-bd6f-567ef9a8ebd2",
+      "resource": {
+        "resourceType": "Patient",
+        "identifier": [
+          {
+            "system": "https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal",
+            "value": "BMETS0105"
+          }
+        ],
+        "gender": "female"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Patient",
+        "ifNoneExist": "identifier=BMETS0105"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:ed4736db-02fb-4acf-8154-1254b7be2842",
+      "resource": {
+        "resourceType": "ImagingStudy",
+        "status": "available",
+        "subject": {
+          "reference": "urn:uuid:efcdb91c-163b-4330-bd6f-567ef9a8ebd2"
+        },
+        "identifier": [
+          {
+            "system": "urn:dicom:uid",
+            "value": "urn:oid:1.2.826.0.1.3680043.8.498.12047394300416232241076389112289799610"
+          }
+        ],
+        "description": "Brain MRI, scan 2 of 4",
+        "numberOfSeries": 3,
+        "numberOfInstances": 221,
+        "series": [
+          {
+            "uid": "1.2.826.0.1.3680043.8.498.60310972354963219815063487649412651827",
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "MR"
+            },
+            "description": "T1 post-contrast (converted from NIfTI)",
+            "numberOfInstances": 219
+          },
+          {
+            "uid": "1.2.826.0.1.3680043.8.498.74308525762986556348959775312879870867",
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "SEG"
+            },
+            "description": "Lesion outlines, one segment per tracked lesion",
+            "numberOfInstances": 1,
+            "instance": [
+              {
+                "uid": "1.2.826.0.1.3680043.8.498.43380148118231708079193235370081435183",
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.66.4"
+                },
+                "number": 1
+              }
+            ]
+          },
+          {
+            "uid": "1.2.826.0.1.3680043.8.498.81528949305239162600542305458748032333",
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "SR"
+            },
+            "description": "Lesion measurements with tracking identifiers",
+            "numberOfInstances": 1,
+            "instance": [
+              {
+                "uid": "1.2.826.0.1.3680043.8.498.52963995964684040961335927457605421815",
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.88.34"
+                },
+                "number": 1
+              }
+            ]
+          }
+        ],
+        "note": [
+          {
+            "text": "Scan dates are not in the de-identified source. The scan is identified by its study identifier and its position in the patient's sequence of scans."
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "ImagingStudy"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:325e9c63-6f33-41a0-9df2-679d3a81e8aa",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "preliminary",
+        "identifier": [
+          {
+            "type": {
+              "text": "DICOM Tracking Unique Identifier (DCM 112040)"
+            },
+            "system": "urn:dicom:uid",
+            "value": "urn:oid:1.2.826.0.1.3680043.8.498.96658059838077758787752718448892654354"
+          },
+          {
+            "type": {
+              "text": "DICOM Tracking Identifier (DCM 112039)"
+            },
+            "value": "L17"
+          }
+        ],
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "imaging"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "14799000",
+              "display": "Neoplasm, Secondary"
+            }
+          ],
+          "text": "Brain metastasis L17"
+        },
+        "subject": {
+          "reference": "urn:uuid:efcdb91c-163b-4330-bd6f-567ef9a8ebd2"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "12738006",
+              "display": "Brain"
+            }
+          ],
+          "text": "Brain, right"
+        },
+        "derivedFrom": [
+          {
+            "reference": "urn:uuid:ed4736db-02fb-4acf-8154-1254b7be2842"
+          }
+        ],
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "103339001",
+                  "display": "Long axis"
+                }
+              ],
+              "text": "Longest axial diameter"
+            },
+            "valueQuantity": {
+              "value": 3.8,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "118565006",
+                  "display": "Volume"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0.0186,
+              "unit": "mL",
+              "system": "http://unitsofmeasure.org",
+              "code": "mL"
+            }
+          },
+          {
+            "code": {
+              "text": "Change since scan 1"
+            },
+            "valueCodeableConcept": {
+              "text": "outlined on this scan, not on the prior scan"
+            }
+          }
+        ],
+        "note": [
+          {
+            "text": "Reader's call on the outline: accepted."
+          },
+          {
+            "text": "Reader's call on when it appeared: confirmed as described."
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:e152b475-2b4e-471c-ae2f-458a7e485d28",
+      "resource": {
+        "resourceType": "Provenance",
+        "target": [
+          {
+            "reference": "urn:uuid:325e9c63-6f33-41a0-9df2-679d3a81e8aa"
+          }
+        ],
+        "recorded": "2026-12-02T04:37:17.896Z",
+        "activity": {
+          "text": "Outline measured and tracked by software, then accepted by a reader before sign-off"
+        },
+        "agent": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                  "code": "author"
+                }
+              ]
+            },
+            "who": {
+              "display": "Outline: Expert annotation · UCSD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                  "code": "assembler"
+                }
+              ]
+            },
+            "who": {
+              "display": "LesionLedger 0.3: lesion tracking and measurement"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                  "code": "verifier"
+                }
+              ]
+            },
+            "who": {
+              "display": "Reader at this workstation (not signed in)"
+            }
+          }
+        ],
+        "entity": [
+          {
+            "role": "source",
+            "what": {
+              "identifier": {
+                "system": "urn:dicom:uid",
+                "value": "urn:oid:1.2.826.0.1.3680043.8.498.52963995964684040961335927457605421815"
+              },
+              "display": "DICOM SR, TID 1500 Measurement Report"
+            }
+          },
+          {
+            "role": "source",
+            "what": {
+              "identifier": {
+                "system": "urn:dicom:uid",
+                "value": "urn:oid:1.2.826.0.1.3680043.8.498.43380148118231708079193235370081435183"
+              },
+              "display": "DICOM Segmentation, segment 5"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Provenance"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:7d3f3962-33f7-4560-a2d7-e9bf00e09998",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "status": "preliminary",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "24590-2",
+              "display": "MR Brain"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:efcdb91c-163b-4330-bd6f-567ef9a8ebd2"
+        },
+        "imagingStudy": [
+          {
+            "reference": "urn:uuid:ed4736db-02fb-4acf-8154-1254b7be2842"
+          }
+        ],
+        "result": [
+          {
+            "reference": "urn:uuid:325e9c63-6f33-41a0-9df2-679d3a81e8aa"
+          }
+        ],
+        "conclusion": "Marked interval decrease in intracranial metastatic burden. Postsurgical change at the site of the dominant left lesion. New 3.8 mm enhancing focus on the right (L17, image 96). Field strength changed from 1.5 T to 3 T, which may account for its visibility."
+      },
+      "request": {
+        "method": "POST",
+        "url": "DiagnosticReport"
+      }
+    }
+  ]
+}
