@@ -273,10 +273,8 @@ test("trace this finding: BMETS0105 L17, from 'comparison limited' back to every
     await expect(smoke).toContainText("Expert annotation (smoke test), not radiologist corrections");
     await expect(smoke).toContainText("Not verified");
     await expect(smoke).toContainText("4e3453355615");
-    const personal = prov.getByRole("listitem", { name: /^Candidate personal-/ });
-    await expect(personal).toContainText("Synthetic edits made by an integration test, not radiologist corrections");
-    await expect(personal).toContainText(/Verified[^]*strict reload/);
-    await expect(personal).toContainText("lesionledger-personal-20261201-034005-mlg5xlarge");
+    // A model made for one reader is that reader's own: it is never listed here, for anyone.
+    await expect(prov.getByRole("listitem", { name: /^Candidate (personal|curated)-/ })).toHaveCount(0);
   };
   await check();
   // The saved finding reopens as it was: same patient, lesion, images and call.
@@ -460,6 +458,7 @@ test("a clearly new 11 mm lesion is found on the melanoma case", async ({ page }
 });
 
 test("look back: the reader marks an earlier scan, changes their mind, and the draft follows", async ({ page }) => {
+  test.setTimeout(150_000); // the longest flow here (two scans loaded twice, marks, a change of mind): about 45 s on a quiet machine
   await page.goto("/case/BMETS0232");
   await page.getByRole("button", { name: /Scan 4/ }).click();
   await page.getByRole("button", { name: /Show L\d+ on the scans/ }).click();
