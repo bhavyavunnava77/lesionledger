@@ -10,7 +10,7 @@ Every brain metastasis gets an identity that follows the patient. LesionLedger f
 
 ![System architecture](docs/architecture.png)
 
-Every box in the diagram is listed with the code behind it in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+The parts of the system, and the code behind each, are listed in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Public copy
 
@@ -145,7 +145,7 @@ The site says in one line that it is a research prototype and not a medical devi
 - Every reader's own model: `cycle.py` (one pass on a cadence: label sets, the queue for the four training machines, collect, score, gate, register), `readers.py` (a workspace per reader), `folds.py`, `crossfit/`, `launch_crossfit.sh`, `collect_crossfit.py`, `mixture.py` (the mixture of experts and its router), `vetting.py` (which of a reader's model's marks stand, and the second-look list). The app reads it in `src/lib/server/reader-models.ts`, `src/lib/domain/reader-model.ts`, `src/components/curated-model.tsx`.
 
 **Documents** (`docs/`)
-- `ARCHITECTURE.md` with `architecture.svg` and `architecture.png`: the system diagram, every box listed with the code that backs it.
+- `ARCHITECTURE.md`: every part of the system with the code that backs it. `architecture.png`: the overview picture shown above.
 - `FEATURES.md`, `INTEROPERABILITY.md`, `EVALUATION.md`, `DATA_CHECK.md` (what was downloaded, every check, and every model run or where it is recorded), `BATCH.md`, `DEMO_CASES.md`, `RESEARCH.md` (sourced evidence), `PITCH.md` (the project page and stage script), `READER_SESSION.md` (how a reading session with a radiologist would be run).
 - Records the pages and documents read: `docs/*.json` (cohort counts, registry, model scores, the evaluations, the archive and FHIR read-backs) and `docs/examples/`.
 - `deck/`: the stage deck (`LesionLedger_RSNA2026.pptx`), its build script and its list of sources.

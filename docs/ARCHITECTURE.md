@@ -1,14 +1,14 @@
-# LesionLedger: system architecture
+# LesionLedger: the parts of the system, and the code behind each
 
 Research prototype on public, de-identified scans. Not a medical device.
 
-![LesionLedger system architecture](architecture.png)
+This is the written record: each part of the system, where it lives in the repository, and what it does. The overview picture in the README is a separate drawing; where the two differ, this table and the code are what is true.
 
-Solid blue arrow: a live request at run time. Dashed blue arrow: offline work, or files made ahead of time. The numbered bands (1 to 6) are the groups of the table below. The green outline is the public copy on AWS, exactly what `scripts/aws/deploy_site.sh` creates, in us-east-2; it holds no key. The outbound calls (hackathon server, Claude, saved corrections) exist on the local copy only. The card "Who it is for" is not a component: the app has no sign-in and no roles. The figures in the bottom strip come from `docs/registry.json` (300 patients, 1,065 scans, 5,911 lesions, 10,799 measurements) and `docs/cohort_pattern.json` (153 lesions outlined again after a scan without an outline, at the app's 3 mm rule). The glyphs are drawn for this picture; they are not AWS's or any vendor's artwork. The vector original is `architecture.svg`.
+The app has no sign-in and no roles. The outbound calls (hackathon server, Claude, saved corrections) exist on the local copy only; the public copy on AWS (us-east-2) is exactly what `scripts/aws/deploy_site.sh` creates and holds no key. The figures quoted for the collection come from `docs/registry.json` (300 patients, 1,065 scans, 5,911 lesions, 10,799 measurements) and `docs/cohort_pattern.json` (153 lesions outlined again after a scan without an outline, at the app's 3 mm rule).
 
-## Each box, where it lives, what it does
+## Each part, where it lives, what it does
 
-| Box | Where it lives in the repo | What it does |
+| Part | Where it lives in the repo | What it does |
 | --- | --- | --- |
 | **1 Data sources and 2 Data preparation** (offline, on the owner's computer) | | |
 | UCSD-BMETS-Longitudinal | Not in the repository. What was downloaded and how: `docs/DATA_CHECK.md`; raw files under `data/raw/` on the build computer | The public collection (TCIA, CC BY 4.0, de-identified): MRI scans, the expert annotation, scanner and treatment tables. The only source of scans on the reading screen |
@@ -30,7 +30,7 @@ Solid blue arrow: a live request at run time. Dashed blue arrow: offline work, o
 | Trainer | `src/app/trainer/`, `src/components/trainer.tsx`, `src/lib/domain/correction.ts` | A reader corrects a model's outline. Saving is off by default |
 | Registry | `src/app/registry/page.tsx`, `src/components/registry-wall.tsx`, `ask-registry.tsx`, `src/lib/server/registry.ts`, `docs/registry.json` | Every tracked lesion of all 300 patients |
 | Reader study | `src/app/study/page.tsx`, `src/components/study-board.tsx`, `src/lib/domain/study.ts` | A built-in reading list in two arms. No reader has taken it |
-| Sign-off check (by rules) | `src/lib/domain/draft.ts`, `drafts.ts`, `cds.ts`; `src/app/cds-services/` | Checks the draft report against the ledger by rules, not by Claude. Also offered as the CDS Hooks service of band 6 |
+| Sign-off check (by rules) | `src/lib/domain/draft.ts`, `drafts.ts`, `cds.ts`; `src/app/cds-services/` | Checks the draft report against the ledger by rules, not by Claude. Also offered as the CDS Hooks service |
 | Next.js server | `src/app/` pages; `src/app/data/[...path]/route.ts`; `src/app/api/{ask,link,siim,pacs,corrections,aws,slice,status,provenance}`; `src/app/cds-services/`; `src/lib/server/` | Serves the pages and the precomputed files, and makes every outbound call. Keys stay here. Routes that spend, send or save answer only to this app's own pages on an allowed host (`src/lib/server/origin.ts`) |
 | Claude (text only, no images) | `src/lib/server/ai.ts`, `src/app/api/link/route.ts`, `src/app/api/ask/route.ts`, `src/lib/domain/link.ts`, `src/lib/domain/ask.ts` | Two jobs, both text in and a proposal out. It proposes which draft sentence describes which ledger lesion; rules drop any proposal not backed by the sentence, and the reader accepts each link. It turns a registry question into a filter; rules run the filter and do all the counting. It is sent ledger values and text, never images. Claude API or Amazon Bedrock; off when no key is set |
 | **6 Standards and interoperability** (sent only when a person presses Send, from the local copy) | | |
@@ -44,11 +44,11 @@ Solid blue arrow: a live request at run time. Dashed blue arrow: offline work, o
 | Training cycle | `retrain/cycle.py`, `curate.py`, `folds.py`, `trigger.py`, `crossfit/`, `launch_crossfit.sh`, `train/finetune.py`, `personalize.py` | Curates labels and fine-tunes the published nnU-Net in four cross-fitted SageMaker jobs. Real runs: a smoke test (30 Nov 2026) and one full cycle (1 Dec 2026), both with the collection's expert annotation standing in for a reader's corrections. The personalisation path was proven once with synthetic edits |
 | Release gate | `retrain/gate.py`, `retrain/vetting.py`, `retrain/config.py`, `results/readers/<reader>/gate.json` | Scores a candidate against the published models by lesion size and asks that a gain be beyond chance. Real run on stored outputs: the curated model as trained was held back |
 | Model registry | `retrain/registry.py`, `retrain/registry.json`, `retrain/review.py`; shown on `/models` and `/reader` | Every version with its labels, base model, job and gate answer. Holds two published models, one smoke test and one stand-in candidate. Promotion needs a passed gate and a named person; nothing has been promoted |
-| **Hosting** (top of the picture: the two copy cards in band 4, and the green outline) | | |
+| **Hosting** | | |
 | Local workstation copy | `npm run dev`, keys in `.env.local` (written by `scripts/set_keys.sh`) | The copy used for the demonstration. It holds the keys, so it can send to the hackathon server, call Claude and save corrections |
 | Public copy on AWS: AWS CodeBuild, Amazon ECR, Amazon ECS on Fargate, Application Load Balancer, Amazon CloudFront | `Dockerfile` (`LESIONLEDGER_PUBLIC=1`), `scripts/aws/deploy_site.sh`, `scripts/aws/site/buildspec.yml` | The same app as a container: CodeBuild builds the image and pushes it to ECR; ECS Fargate runs it as one container behind a load balancer that only CloudFront may reach. CloudFront serves HTTPS and reaches the load balancer over HTTP inside AWS. The network is the account's default one; the script defines none. No key in the image, no sign-in; sending, saving, Claude and the AWS connection are switched off in code |
 
-The row "Key services" in the bottom strip repeats the AWS services drawn above; Bedrock is one of the two routes to Claude (the other is the Claude API). Two things are not drawn, to keep the picture readable. On the local copy the Models page reads the SageMaker job list and the private S3 bucket through the signed-in AWS command-line tool (`src/app/api/aws/route.ts`, read-only). And `webdata/` also holds five resections from a second public collection (Yale Brain-Mets-Lung-MRI-Path-Segs) for the `/tissue` pages.
+Bedrock is one of the two routes to Claude (the other is the Claude API). Two more things: on the local copy the Models page reads the SageMaker job list and the private S3 bucket through the signed-in AWS command-line tool (`src/app/api/aws/route.ts`, read-only). And `webdata/` also holds five resections from a second public collection (Yale Brain-Mets-Lung-MRI-Path-Segs) for the `/tissue` pages.
 
 ## What is not in this system
 
