@@ -4,7 +4,8 @@ import { z } from "zod";
 import { EXAMPLES, PATTERNS, describe, evaluate, normalize, type AskPatient } from "@/lib/domain/ask";
 import { aiProvider, structuredCall } from "@/lib/server/ai";
 import { caseIndex } from "@/lib/server/cases";
-import { sameOrigin } from "@/lib/server/siim";
+import { isJson, readJsonObject } from "@/lib/server/body";
+import { asked, HOST_MESSAGE, writeRefused } from "@/lib/server/origin";
 
 // A question about the registry, in plain words. Claude turns the question into a filter
 // and answers nothing itself: every number comes from running that filter, by rules, over
@@ -65,29 +66,33 @@ async function patients(): Promise<AskPatient[] | null> {
 }
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req) || !(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return Response.json({ status: "error", message: "Only this app's registry page can ask." }, { status: 403 });
-  const text = await req.text();
-  if (text.length > 2000) return Response.json({ status: "error", message: "The question is too long." }, { status: 413 });
-  let body: { question?: unknown; example?: unknown };
-  try { body = JSON.parse(text); } catch { return Response.json({ status: "error", message: "Not JSON." }, { status: 400 }); }
+  const from = writeRefused(asked(req));
+  if (from === "site" || !isJson(req)) return Response.json({ status: "error", message: "Only this app's registry page can ask." }, { status: 403 });
+  const read = await readJsonObject(req, 8000);
+  if (!read.ok) return Response.json({ status: "error", message: read.status === 413 ? "The question is too long." : read.message }, { status: read.status });
+  const body: { question?: unknown; example?: unknown } = read.value;
   const reg = await patients();
   if (!reg) return Response.json({ status: "error", message: "The registry is not built on this server." }, { status: 404 });
   const primaries = [...new Set(reg.map((p) => p.primary).filter(Boolean))].sort();
   const loaded = new Set((await caseIndex()).ucsd.map((x) => x.id));
   const answer = (query: ReturnType<typeof normalize>["query"]) => { const a = evaluate(query, reg); return { ...a, top: a.top.map((t) => ({ ...t, loaded: loaded.has(t.id) })) }; };
 
+  // The examples spend nothing (no model), so they answer wherever the page was opened from.
   if (typeof body.example === "number" && EXAMPLES[body.example]) {
     const ex = EXAMPLES[body.example];
     return Response.json({ status: "ok", via: "example", question: ex.question, query: ex.query, asked: describe(ex.query), left_out: [], answer: answer(ex.query) });
   }
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (question.length < 4) return Response.json({ status: "error", message: "Ask a question first." }, { status: 400 });
+  if (question.length > 2000) return Response.json({ status: "error", message: "The question is too long." }, { status: 413 });
+  // A question of one's own spends a model call: only at an address on this server's list.
+  if (from === "host") return Response.json({ status: "error", message: HOST_MESSAGE }, { status: 403 });
   if (aiProvider() === "none") return Response.json({ status: "unavailable", message: "Claude is not connected on this server. The examples work without it." }, { status: 503 });
   if (!allowed()) return Response.json({ status: "error", message: "Too many questions. Try again in a few minutes." }, { status: 429 });
 
   const out = await structuredCall(Filter, system(primaries), `<question>\n${question}\n</question>`, "low", 2000);
   if (out.status !== "ok") return Response.json({ status: out.status, message: out.message }, { status: out.status === "unavailable" ? 503 : 502 });
-  const { query, dropped } = normalize(out.value, primaries);
+  const { query, dropped } = normalize(out.value, primaries, question);
   // Only words that really are in the question may be shown as "not in the data".
   const lower = question.toLowerCase();
   const missing = out.value.not_in_the_data.map((w) => w.trim()).filter((w) => w && w.length <= 80 && lower.includes(w.toLowerCase())).slice(0, 6);

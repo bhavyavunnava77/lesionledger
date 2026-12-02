@@ -79,7 +79,8 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, ou
     setSent((s) => ({ ...s, [key]: "Sending" }));
     try {
       const r = await fetch("/api/siim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json());
-      setSent((s) => ({ ...s, [key]: r.ok ? `Sent. ${r.detail}` : `Not sent (${r.status || "no connection"}). ${r.detail}` }));
+      // "Not sent" is said only when that is known: part of a scan may have been stored, and an answer that never came proves nothing.
+      setSent((s) => ({ ...s, [key]: r.ok ? `Sent. ${r.detail}` : r.partial ? `Partly sent. ${r.detail}` : r.unknown ? `Not confirmed. ${r.detail}` : `Not sent (${r.status || "no connection"}). ${r.detail}` }));
     } catch {
       setSent((s) => ({ ...s, [key]: "Not sent. The request did not reach this app's server." }));
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardsFor, draftOf, refuse, SERVICE } from "@/lib/domain/cds";
+import { cardsFor, draftOf, MAX_DRAFT, refuse, SERVICE } from "@/lib/domain/cds";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
 
 // The sign-off check as a CDS Hooks 2.0 service: what it accepts, and the cards it returns.
@@ -26,6 +26,16 @@ describe("the service's contract", () => {
     expect(refuse({ ...ok, hook: "order-sign" })).toMatch(/report-sign/);
     expect(refuse({ ...ok, hookInstance: "" })).toMatch(/hookInstance/);
     expect(refuse({ ...ok, context: { studyInstanceUid: "1.2.3" } })).toMatch(/draft impression is required/);
+  });
+  it("refuses a draft longer than an impression can be, instead of checking half of it", () => {
+    expect(refuse({ ...ok, context: { studyInstanceUid: "1.2.3", draftImpression: "x".repeat(MAX_DRAFT) } })).toBeNull();
+    expect(refuse({ ...ok, context: { studyInstanceUid: "1.2.3", draftImpression: "x".repeat(MAX_DRAFT + 1) } })).toMatch(/too long: 4,000 characters/);
+    expect(refuse({ ...ok, context: { studyInstanceUid: "1.2.3", report: { resourceType: "DiagnosticReport", conclusion: "x".repeat(MAX_DRAFT + 1) } } })).toMatch(/too long/);
+  });
+  it("refuses a context of the wrong type without failing", () => {
+    for (const context of [null, "text", 7, [], { studyInstanceUid: 5, draftImpression: "x" }, { studyInstanceUid: "1.2.3", report: "text" }]) {
+      expect(refuse({ ...ok, context } as never)).toEqual(expect.any(String));
+    }
   });
   it("takes the draft as text, or as a FHIR DiagnosticReport's conclusion", () => {
     expect(draftOf({ context: { report: { resourceType: "DiagnosticReport", conclusion: "No new lesions." } } })).toBe("No new lesions.");

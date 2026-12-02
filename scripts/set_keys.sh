@@ -4,14 +4,23 @@
 #
 #   bash scripts/set_keys.sh
 set -euo pipefail
+# Every file made here is readable by this user only, from the moment it exists.
+umask 077
 cd "$(dirname "$0")/.."
+
+# The copy a key file is rewritten through holds the keys too: it never outlives this script.
+TMP=""
+trap '[ -z "$TMP" ] || rm -f "$TMP"' EXIT
+trap 'exit 130' INT TERM HUP
 
 put() { # file, name, value
   local f="$1" n="$2" v="$3"
   touch "$f"; chmod 600 "$f"
-  grep -v "^$n=" "$f" > "$f.tmp" || true
-  printf '%s=%s\n' "$n" "$v" >> "$f.tmp"
-  mv "$f.tmp" "$f"; chmod 600 "$f"
+  TMP="$f.tmp"
+  grep -v "^$n=" "$f" > "$TMP" || true
+  printf '%s=%s\n' "$n" "$v" >> "$TMP"
+  mv "$TMP" "$f"; chmod 600 "$f"
+  TMP=""
 }
 
 echo "Paste each key and press Enter. Nothing shows while you paste. Enter alone skips."

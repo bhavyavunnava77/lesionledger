@@ -33,8 +33,12 @@ export const EMPTY: Query = { pattern: "any", largest_mm_min: null, largest_mm_m
 
 export type AskPatient = { id: string; primary: string; sex: string; scans: number; field: (number | null)[]; radiation: boolean[]; tracks: { d: (number | null)[] }[] };
 
-/** What Claude may return, made safe: unknown values are dropped, numbers are kept in range, and the cancer type must be one the registry holds. */
-export function normalize(raw: unknown, primaries: string[]): { query: Query; dropped: string[] } {
+/**
+ * What Claude may return, made safe: unknown values are dropped, numbers are kept in range, and the cancer type must be one the registry holds.
+ * A cancer type the registry does not hold is named back to the reader only when the reader's own question contains it: words the model
+ * supplied are never shown as if the reader had asked for them.
+ */
+export function normalize(raw: unknown, primaries: string[], question = ""): { query: Query; dropped: string[] } {
   const r = (raw ?? {}) as Record<string, unknown>;
   const dropped: string[] = [];
   const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
@@ -49,7 +53,9 @@ export function normalize(raw: unknown, primaries: string[]): { query: Query; dr
   q.first_seen_on_stronger_scanner = bool(r.first_seen_on_stronger_scanner);
   if (typeof r.primary === "string" && r.primary.trim()) {
     const hit = primaries.find((p) => p.toLowerCase() === (r.primary as string).trim().toLowerCase());
-    if (hit) q.primary = hit; else dropped.push(`cancer type "${(r.primary as string).trim().slice(0, 40)}"`);
+    const given = (r.primary as string).trim().slice(0, 40);
+    if (hit) q.primary = hit;
+    else dropped.push(question.toLowerCase().includes(given.toLowerCase()) ? `cancer type "${given}"` : "the cancer type asked for");
   }
   if (r.sex === "Female" || r.sex === "Male") q.sex = r.sex;
   const scans = num(r.min_scans, 1, 20);

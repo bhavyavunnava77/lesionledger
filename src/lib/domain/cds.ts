@@ -47,16 +47,22 @@ export function refuse(r: HookRequest): string | null {
   if (r.hook !== HOOK) return `This service answers the "${HOOK}" hook.`;
   if (typeof r.hookInstance !== "string" || !r.hookInstance) return "hookInstance is required.";
   const c = r.context;
-  if (!c || typeof c.studyInstanceUid !== "string") return "context.studyInstanceUid is required.";
+  if (!c || typeof c !== "object" || typeof c.studyInstanceUid !== "string" || !c.studyInstanceUid) return "context.studyInstanceUid is required.";
   if (c.priorStudyInstanceUid != null && typeof c.priorStudyInstanceUid !== "string") return "context.priorStudyInstanceUid must be a string.";
-  if (draftOf(r) == null) return "The draft impression is required: context.draftImpression, or context.report (a DiagnosticReport) with a conclusion.";
+  const draft = draftOf(r);
+  if (draft == null) return "The draft impression is required: context.draftImpression, or context.report (a DiagnosticReport) with a conclusion.";
+  if (draft.length > MAX_DRAFT) return `The draft impression is too long: ${MAX_DRAFT.toLocaleString("en-US")} characters at most.`;
   return null;
 }
 
+/** An impression is a paragraph or two. A longer text is refused, not cut: a check on half a draft would mislead. */
+export const MAX_DRAFT = 4000;
+
 export function draftOf(r: HookRequest): string | null {
-  const c = r.context ?? {};
-  if (typeof c.draftImpression === "string") return c.draftImpression.slice(0, 20_000);
-  if (c.report && c.report.resourceType === "DiagnosticReport" && typeof c.report.conclusion === "string") return c.report.conclusion.slice(0, 20_000);
+  const c = r.context;
+  if (!c || typeof c !== "object") return null;
+  if (typeof c.draftImpression === "string") return c.draftImpression;
+  if (c.report && typeof c.report === "object" && c.report.resourceType === "DiagnosticReport" && typeof c.report.conclusion === "string") return c.report.conclusion;
   return null;
 }
 

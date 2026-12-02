@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AnthropicBedrockMantle } from "@anthropic-ai/bedrock-sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
+import { isPublicCopy } from "./siim";
 
 // Claude, through one of two providers chosen by the environment and never mixed:
 //   bedrock    Claude in Amazon Bedrock (bedrock-mantle), AWS credentials and region
@@ -19,6 +20,8 @@ function awsReady(): boolean {
 }
 
 export function aiProvider(): Provider {
+  // The hosted copy has no sign-in, so it never calls a model, whatever credentials its host may hold.
+  if (isPublicCopy()) return "none";
   const pick = process.env.LESIONLEDGER_AI_PROVIDER;
   const anthropic = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   if (pick === "bedrock") return process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION ? "bedrock" : "none";

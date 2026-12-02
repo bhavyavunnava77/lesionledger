@@ -24,19 +24,45 @@ export type Coverage = "linked" | "general" | "unaddressed" | "contradicts" | "s
 
 export type Sentence = { text: string; start: number; end: number; lesions: number[] };
 
+const SPACE = /\s/;
+const stops = (ch: string) => ch === "." || ch === "!" || ch === "?";
+
+/**
+ * The draft as sentences. A sentence starts at the first character that is not white space
+ * and ends at . ! or ? (one or several) followed by white space or the end, so "3.8 mm"
+ * stays whole; a line break ends it too.
+ *
+ * One pass over the text: this runs on text sent by anyone (the sign-off service has no
+ * sign-in), and the pattern it replaces, /\S[^\n]*?(?:[.!?]+(?=\s|$)|(?=\n|$))/g, took time
+ * that grew with the square of a long run of full stops. The result is the same.
+ */
 export function sentences(draft: string): Sentence[] {
   const out: Sentence[] = [];
-  // A sentence ends at . ! or ? followed by a space or the end, so "3.8 mm" stays whole.
-  const re = /\S[^\n]*?(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(draft))) {
-    const text = m[0];
-    out.push({ text, start: m.index, end: m.index + text.length, lesions: [...text.matchAll(/\bL(\d{1,3})\b/g)].map((x) => Number(x[1])) });
+  const n = draft.length;
+  let i = 0;
+  while (i < n) {
+    while (i < n && SPACE.test(draft[i])) i++;
+    if (i >= n) break;
+    const start = i;
+    // The first character belongs to the sentence whatever it is; the end is looked for after it.
+    let end = start + 1;
+    for (;;) {
+      if (end >= n || draft[end] === "\n") break;
+      if (!stops(draft[end])) { end++; continue; }
+      let run = end;
+      while (run < n && stops(draft[run])) run++;
+      end = run;
+      if (run >= n || SPACE.test(draft[run])) break;
+    }
+    const text = draft.slice(start, end);
+    out.push({ text, start, end, lesions: [...text.matchAll(/\bL(\d{1,3})\b/g)].map((x) => Number(x[1])) });
+    i = end;
   }
   return out;
 }
 
-const NEG = /\b(no|without|absence of|negative for)\b[^.;]{0,40}\b(new|additional)\b/i;
+/** A sentence that denies new lesions ("no new", "without additional"). */
+export const NEG = /\b(no|without|absence of|negative for)\b[^.;]{0,40}\b(new|additional)\b/i;
 const NEW = /\b(new|newly|additional|interval development)\b/i;
 const NEG_GROW = /\b(no|without)\b[^.;]{0,40}\b(increase|enlarg|growth|progress)/i;
 const GROW = /\b(increas|enlarg|larger|grow|progress)/i;

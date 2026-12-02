@@ -109,6 +109,7 @@ infra() {
 JSON
     OUT=$(aws cloudfront create-distribution --distribution-config "file://$CFG" --query 'Distribution.[Id,DomainName]' --output text)
     put cf_id "$(echo "$OUT" | cut -f1)"; put cf_domain "$(echo "$OUT" | cut -f2)"
+    release   # again, now that the link exists: the app is told its own public address
   fi
   status
 }
@@ -116,10 +117,14 @@ JSON
 release() {
   local TAG; TAG=$(get tag)
   aws ecr describe-images --region $R --repository-name $N --image-ids imageTag=$TAG >/dev/null || { echo "Image $TAG is not in the registry yet. Run: build"; exit 1; }
+  # The link others use, once CloudFront has one: the app answers its own pages' requests at
+  # that address only (LESIONLEDGER_ALLOWED_HOSTS) and writes it into the sign-off cards' links.
+  local CF ENVV="[]"; CF=$(get cf_domain)
+  [ -z "$CF" ] || ENVV="[{\"name\":\"LESIONLEDGER_ALLOWED_HOSTS\",\"value\":\"${CF}\"},{\"name\":\"LESIONLEDGER_BASE_URL\",\"value\":\"https://${CF}\"}]"
   local DEF
   DEF=$(aws ecs register-task-definition --region $R --family $N --requires-compatibilities FARGATE --network-mode awsvpc --cpu 1024 --memory 2048 \
     --runtime-platform cpuArchitecture=X86_64,operatingSystemFamily=LINUX --execution-role-arn "arn:aws:iam::${ACCT}:role/${N}-run" \
-    --container-definitions "[{\"name\":\"app\",\"image\":\"${REPO}:${TAG}\",\"essential\":true,\"readonlyRootFilesystem\":false,\"portMappings\":[{\"containerPort\":3000,\"protocol\":\"tcp\"}],\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/ecs/${N}\",\"awslogs-region\":\"${R}\",\"awslogs-stream-prefix\":\"app\"}}}]" \
+    --container-definitions "[{\"name\":\"app\",\"image\":\"${REPO}:${TAG}\",\"essential\":true,\"environment\":${ENVV},\"readonlyRootFilesystem\":false,\"portMappings\":[{\"containerPort\":3000,\"protocol\":\"tcp\"}],\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/ecs/${N}\",\"awslogs-region\":\"${R}\",\"awslogs-stream-prefix\":\"app\"}}}]" \
     --tags key=project,value=lesionledger --query 'taskDefinition.taskDefinitionArn' --output text)
   if aws ecs describe-services --region $R --cluster lesionledger --services $N --query 'services[0].status' --output text 2>/dev/null | grep -q ACTIVE; then
     aws ecs update-service --region $R --cluster lesionledger --service $N --task-definition "$DEF" --desired-count 1 --force-new-deployment >/dev/null

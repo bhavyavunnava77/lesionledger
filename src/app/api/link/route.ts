@@ -3,7 +3,8 @@ import { compare } from "@/lib/domain/ledger";
 import { candidates, numbered, vet } from "@/lib/domain/link";
 import { aiProvider, structuredCall } from "@/lib/server/ai";
 import { followUpCase } from "@/lib/server/cases";
-import { sameOrigin } from "@/lib/server/siim";
+import { isJson, readJsonObject } from "@/lib/server/body";
+import { asked, whyRefused, writeRefused } from "@/lib/server/origin";
 
 // Claude proposes which sentence of the reader's draft describes which ledger lesion.
 // The ledger is rebuilt here from the case, so the page cannot hand in other numbers.
@@ -59,17 +60,15 @@ const TP = /^\d\d$/;
 
 export async function POST(req: Request) {
   if (aiProvider() === "none") return Response.json({ status: "unavailable", message: "Claude is not connected on this server." }, { status: 503 });
-  if (!sameOrigin(req) || !(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
-    return Response.json({ status: "error", message: "Only this app's reading screen can ask for this." }, { status: 403 });
-  }
-  const text = await req.text();
-  if (text.length > 20_000) return Response.json({ status: "error", message: "The draft is too long to link." }, { status: 413 });
-  let body: { case?: string; prior?: string; current?: string; draft?: string };
-  try { body = JSON.parse(text); } catch { return Response.json({ status: "error", message: "Not JSON." }, { status: 400 }); }
-  const { case: id, prior, current, draft } = body;
+  const refused = whyRefused(isJson(req) ? writeRefused(asked(req)) : "site", "Only this app's reading screen can ask for this.");
+  if (refused) return Response.json({ status: "error", message: refused }, { status: 403 });
+  const read = await readJsonObject(req, 64_000);
+  if (!read.ok) return Response.json({ status: "error", message: read.status === 413 ? "The draft is too long to link." : read.message }, { status: read.status });
+  const { case: id, prior, current, draft } = read.value;
   if (typeof id !== "string" || !ID.test(id) || typeof prior !== "string" || !TP.test(prior) || typeof current !== "string" || !TP.test(current) || typeof draft !== "string" || !draft.trim()) {
     return Response.json({ status: "error", message: "Nothing to link." }, { status: 400 });
   }
+  if (draft.length > 20_000) return Response.json({ status: "error", message: "The draft is too long to link." }, { status: 413 });
   const c = await followUpCase(id);
   const tps = c?.scans.map((s) => s.tp) ?? [];
   if (!c || tps.indexOf(prior) < 0 || tps.indexOf(current) <= tps.indexOf(prior)) return Response.json({ status: "error", message: "Unknown case or scans." }, { status: 404 });

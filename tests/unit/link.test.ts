@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compare, context } from "@/lib/domain/ledger";
 import { check, open, revise } from "@/lib/domain/draft";
-import { candidates, live, numbered, vet, type Proposed } from "@/lib/domain/link";
+import { anchors, candidates, live, MIN_QUOTE, numbered, vet, type Proposed } from "@/lib/domain/link";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
 
 const entry = (d: number, extra: Partial<ScanEntry> = {}): ScanEntry => ({ volume_ml: (d / 10) ** 3 * 0.5, enhancing_ml: 0.01, diameter_mm: d, voxels: 10, parts: 1, centroid_vox: [10, 10, 10], centroid_mm: [0, 0, 0], axial_slice: 41, side: "right", ...extra });
@@ -82,6 +82,64 @@ describe("rules over the model's proposals", () => {
   it("links a lesion once, and not when the draft already names it", () => {
     expect(vet([p({}), p({ sentence: 3, quote: "lesion on the right" })], DRAFT, rows).links).toHaveLength(1);
     expect(vet([p({ sentence: 1, quote: "L6" })], "New focus L6 on the left.", rows).links).toHaveLength(0);
+  });
+});
+
+// One flagged lesion, as in BMETS0105 scans 1 to 2: L17, first outlined at 3.8 mm on the right, image 96.
+const ONE: Case = { ...CASE, scans: [scan("01", 1.5), scan("02", 3)], tracks: [{ id: 17, scans: { "02": entry(3.8, { axial_slice: 95 }) }, cavity_at: {} }, { id: 2, scans: { "01": entry(28), "02": entry(3.2) }, cavity_at: {} }] };
+const one = compare(ONE, "01", "02");
+const l17 = (sentence: string, over: Partial<Proposed> = {}) => vet([{ sentence: 1, lesion: 17, quote: sentence.replace(/\.$/, ""), stated_mm: null, stated_side: null, stated_change: null, confidence: "clear", ...over }], sentence, one);
+
+describe("rules that keep a wrong link from hiding a lesion", () => {
+  it("never link a sentence that denies new lesions, whatever the model says", () => {
+    // With one flagged lesion there is no rival, so before this rule the link came back "clear".
+    for (const denial of ["No new lesions.", "No evidence of new or additional enhancing lesions on the right.", "Without additional foci, 4 mm or larger, at image 96.", "Negative for new intracranial metastases."]) {
+      expect(l17(denial), denial).toEqual({ links: [], dropped: 1 });
+    }
+    // Accepting such a link would have let the draft through: the check must still see the lesion as left out.
+    expect(open(check("No new lesions.", one, {})).map((k) => k.row.id)).toEqual([17]);
+  });
+
+  it("drop a quote too short to point at anything", () => {
+    const sentence = "There is a 4 mm enhancing focus on the right at image 96.";
+    expect(MIN_QUOTE).toBe(4);
+    for (const quote of ["a", "is", "4 m", " 4  mm ", "."]) expect(l17(sentence, { quote }), quote).toEqual({ links: [], dropped: 1 });
+    expect(l17(sentence, { quote: "4 mm e" }).links).toHaveLength(1);
+    expect(l17(sentence, { quote: "right" }).links).toHaveLength(1);
+  });
+
+  it("call a link clear only when the sentence itself carries the lesion's image, side or size", () => {
+    const sure = (sentence: string, over: Partial<Proposed> = {}) => l17(sentence, over).links[0].sure;
+    // Nothing in the sentence ties it to L17: possible at most, though the model said clear and no other lesion is flagged.
+    expect(sure("There is an enhancing focus.")).toBe(false);
+    expect(sure("Tiny enhancing focus, see scan 4 of the series.")).toBe(false); // a number that is not a size
+    expect(sure("Enhancing focus on the left.")).toBe(false); // the wrong side is not an anchor
+    expect(sure("A 9 mm enhancing focus.")).toBe(false); // nor is a size the ledger does not have
+    // Each anchor alone is enough.
+    expect(sure("Enhancing focus on the right.")).toBe(true);
+    expect(sure("A 4 mm enhancing focus.")).toBe(true);
+    expect(sure("A 0.4 cm enhancing focus.")).toBe(true);
+    expect(sure("Enhancing focus at image 96.")).toBe(true);
+    // The model's doubt is kept: an anchored sentence it called possible stays possible.
+    expect(sure("Enhancing focus on the right.", { confidence: "possible" })).toBe(false);
+    // What the model says the sentence states is not an anchor: the words must be in the sentence.
+    expect(sure("There is an enhancing focus.", { stated_side: "right", stated_mm: 3.8 })).toBe(false);
+  });
+
+  it("read the anchors from the sentence by rules", () => {
+    const e = { side: "right", diameter_mm: 3.8, axial_slice: 95 };
+    expect(anchors("There is a 4 mm enhancing focus on the right at image 96.", e)).toEqual({ image: true, side: true, size: true });
+    expect(anchors("A 4-mm right-sided focus.", e)).toEqual({ image: false, side: true, size: true });
+    expect(anchors("3 foci, the largest 0.45 cm, on the LEFT (image 95).", e)).toEqual({ image: false, side: false, size: true });
+    expect(anchors("Nothing is left of the 12 millimetre lesion; scan 4.", e)).toEqual({ image: false, side: false, size: false });
+    expect(anchors("Focus near the midline, 96 mm from the vertex.", { ...e, side: "midline" })).toEqual({ image: true, side: true, size: false });
+  });
+
+  it("still return the key check's sentence about L17 as a clear link", () => {
+    // scripts/check_keys.mjs: the live check expects exactly this.
+    const draft = "Marked interval decrease in intracranial metastatic burden. There is a 4 mm enhancing focus on the right at image 96. No other change.";
+    const proposal: Proposed = { sentence: 2, lesion: 17, quote: "4 mm enhancing focus on the right at image 96", stated_mm: 4, stated_side: "right", stated_change: null, confidence: "clear" };
+    expect(vet([proposal], draft, one)).toEqual({ dropped: 0, links: [{ lesion: 17, label: "L17", sentence: "There is a 4 mm enhancing focus on the right at image 96.", quote: "4 mm enhancing focus on the right at image 96", sure: true, issues: [] }] });
   });
 });
 

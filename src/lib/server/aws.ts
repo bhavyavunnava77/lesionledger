@@ -24,7 +24,7 @@ export type AwsJob = {
 };
 export type AwsStatus =
   | {
-      connected: true; checked: string; region: string; bucket: string;
+      connected: true; checked: string; region: string;
       /** Jobs that completed, newest first. */
       jobs: AwsJob[];
       /** How many other jobs ended in each state (stopped, failed). */
@@ -73,11 +73,21 @@ function what(name: string, d: Described): string {
 }
 
 let cache: { at: number; value: AwsStatus } | null = null;
+let pending: Promise<AwsStatus> | null = null;
 
-/** What is on AWS now: read from SageMaker and S3, kept for 45 seconds. */
+/**
+ * What is on AWS now: read from SageMaker and S3, kept for 45 seconds. Requests that arrive
+ * while a read is under way share it, so a burst of them starts the command-line tool once.
+ * The bucket's name stays on this computer: the answer does not carry it.
+ */
 export async function awsStatus(fresh = false): Promise<AwsStatus> {
   if (isPublicCopy()) return { connected: false, why: "This public copy has no AWS sign-in, by design." };
   if (!fresh && cache && Date.now() - cache.at < 45_000) return cache.value;
+  pending ??= read().finally(() => { pending = null; });
+  return pending;
+}
+
+async function read(): Promise<AwsStatus> {
   const bucket = await bucketName();
   if (!bucket) return { connected: false, why: "No AWS bucket is set up for this copy." };
   let value: AwsStatus;
@@ -110,7 +120,7 @@ export async function awsStatus(fresh = false): Promise<AwsStatus> {
       if (top === "corrections" && o.Key.endsWith(".json")) { records++; readers.add(o.Key.split("/")[1] ?? ""); }
     }
     value = {
-      connected: true, checked: new Date().toISOString(), region: REGION, bucket, jobs, others,
+      connected: true, checked: new Date().toISOString(), region: REGION, jobs, others,
       running: all.filter((j) => j.TrainingJobStatus === "InProgress").length,
       store: [...by].map(([prefix, g]) => ({ prefix, ...g })).sort((a, b) => a.prefix.localeCompare(b.prefix)),
       corrections: { records, readers: readers.size },

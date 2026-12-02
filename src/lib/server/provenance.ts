@@ -28,36 +28,22 @@ export function labelSource(kind: string | null | undefined): string {
   return "Unknown: the label set does not say";
 }
 
-type Version = { id: string; status: string; model: string; data_snapshot?: string; label_kind?: string; job?: string; weights_md5?: string; base?: string; device?: string };
-type Personal = {
-  job: string; all_passed: boolean; label_set: string; reader: string; synthetic: boolean;
-  base: { file: string; md5: string }; checkpoint: { file: string; sha256: string }; training: { device: string; optimizer_steps: number };
-  reload: { strict: boolean; max_difference_from_trained: number }; inference: { output_differs_from_base: boolean };
-};
+type Version = { id: string; status: string; model: string; data_snapshot?: string; label_kind?: string; job?: string; weights_md5?: string; base?: string; device?: string; reader?: string | null };
+
+/**
+ * The candidates anyone may see. A model curated for one reader is that reader's own tool
+ * (see models.ts): its record, and the record of a reader's personal run, are not listed here,
+ * because this list is served without a sign-in.
+ */
+export function shared(versions: Version[]): Candidate[] {
+  return versions.filter((v) => v.status !== "published" && !v.reader).map((v) => ({
+    id: v.id, what: v.model, labelSource: labelSource(v.label_kind), labelSet: v.data_snapshot ?? "not recorded",
+    base: v.base ?? "not recorded", job: v.job ?? null, checkpoint: v.weights_md5 ? `md5 ${v.weights_md5}` : "not recorded", device: v.device ?? null,
+    verified: false,
+    verification: "Not verified. Its held-out outlines were made inside the training job, but no strict reload of the checkpoint was recorded.",
+  }));
+}
 
 export async function candidates(): Promise<Candidate[]> {
-  const [reg, personal] = await Promise.all([read<{ versions: Version[] }>("retrain", "registry.json"), read<Personal>("retrain", "reviews", "personalize-latest.json")]);
-  const out: Candidate[] = [];
-  for (const v of reg?.versions ?? []) {
-    if (v.status === "published") continue;
-    out.push({
-      id: v.id, what: v.model, labelSource: labelSource(v.label_kind), labelSet: v.data_snapshot ?? "not recorded",
-      base: v.base ?? "not recorded", job: v.job ?? null, checkpoint: v.weights_md5 ? `md5 ${v.weights_md5}` : "not recorded", device: v.device ?? null,
-      verified: false,
-      verification: "Not verified. Its held-out outlines were made inside the training job, but no strict reload of the checkpoint was recorded.",
-    });
-  }
-  if (personal) {
-    const passed = personal.all_passed && personal.reload?.strict && personal.reload.max_difference_from_trained < 1e-4 && personal.inference?.output_differs_from_base;
-    out.push({
-      id: `personal-${personal.label_set}`, what: `nnU-Net BraTS 2024, personalised to ${personal.reader}${personal.synthetic ? " (synthetic, plumbing test)" : ""}`,
-      labelSource: labelSource(personal.synthetic ? "SYNTHETIC" : "reader-specific"), labelSet: personal.label_set,
-      base: `${personal.base.file} (md5 ${personal.base.md5})`, job: personal.job, checkpoint: `sha256 ${personal.checkpoint.sha256}`, device: personal.training.device,
-      verified: Boolean(passed),
-      verification: passed
-        ? `Verified: the checkpoint came back intact, a strict reload gave the trained network's answer (largest difference ${personal.reload.max_difference_from_trained.toExponential(1)}), and inference ran.`
-        : "Not verified: a check failed or did not run.",
-    });
-  }
-  return out;
+  return shared((await read<{ versions: Version[] }>("retrain", "registry.json"))?.versions ?? []);
 }

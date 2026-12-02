@@ -6,7 +6,8 @@ import { accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
 import { caseResponse, respond } from "@/lib/domain/response";
 import type { Standards } from "@/lib/domain/standards";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
-import { refusal, sameOrigin } from "@/lib/server/siim";
+import { refusal } from "@/lib/server/siim";
+import { sameOrigin } from "@/lib/server/origin";
 
 const entry = (d: number, extra: Partial<ScanEntry> = {}): ScanEntry => ({ volume_ml: 0.5, enhancing_ml: 0.01, diameter_mm: d, voxels: 10, parts: 1, centroid_vox: [10, 10, 10], centroid_mm: [0, 0, 0], axial_slice: 41, side: "right", ...extra });
 const scan = (tp: string): ScanMeta => ({ tp, field_strength_t: 3, scanner: "GE", months_from_first: Number(tp) * 3, radiation_before: false, window_t1c: [0, 1], window_t2f: [0, 1], has_cavity: false, total_ml: 1, lesions: 1 });

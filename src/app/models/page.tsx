@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const STATUS: Record<Version["status"], { word: string; cls: string; meaning: string }> = {
   published: { word: "Published model", cls: "bg-ice/15 text-ice-ink ring-ice/40", meaning: "Run as its authors published it. Shown as a second reader. Not trained or changed here." },
-  "smoke test": { word: "Smoke test, not for use", cls: "bg-larger/15 text-larger ring-larger/40", meaning: "Trained for a few minutes only to prove the training job runs. It is not shown in the app and must not be used." },
+  "smoke test": { word: "Smoke test, not for use", cls: "bg-larger/15 text-larger ring-larger/40", meaning: "Trained for a few minutes only to prove the training job runs. It is never shown as a second reader and must not be used." },
   candidate: { word: "Candidate", cls: "bg-black/40 text-ink-2 ring-edge", meaning: "Trained, waiting for the gate and a person's decision. Not shown in the app." },
   shadow: { word: "In shadow", cls: "bg-back/15 text-back ring-back/40", meaning: "Passed the gate. Runs beside the current model so the two can be compared before it replaces it." },
   released: { word: "Released", cls: "bg-smaller/15 text-smaller ring-smaller/40", meaning: "Passed the gate, ran in shadow, and a named person released it." },
