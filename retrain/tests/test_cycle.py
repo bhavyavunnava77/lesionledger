@@ -187,7 +187,7 @@ class GateOnTheCrossFit(unittest.TestCase):
         if test_p:  # the frozen-test gate is given the test scans' own extra marks, not every scan's
             frozen = g["curated against qtim"]["frozen_test_patients"]
             self.assertEqual(frozen["scans"], len(test_p))
-        self.assertEqual(set(g), {"curated against nnunet24", "curated against qtim", "mixture against qtim"})
+        self.assertEqual(set(g), {"curated against nnunet24", "curated against qtim", "mixture against qtim"})   # no vetted model in this table: none is gated
         self.assertTrue(g["curated against qtim"]["every_patient_never_seen"]["passed"])
         self.assertTrue(any("beyond chance" in r for r in g["curated against nnunet24"]["every_patient_never_seen"]["reasons"]))
         self.assertFalse(g["mixture against qtim"]["every_patient_never_seen"]["passed"])

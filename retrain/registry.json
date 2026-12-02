@@ -229,7 +229,8 @@
         25.0,
         112.0
        ],
-       "beyond_chance": true
+       "beyond_chance": true,
+       "worse_beyond_chance": false
       }
      },
      "frozen_test_patients": {
@@ -253,7 +254,7 @@
        "under 5 mm: the candidate found 227 of 865, not more than the current 285",
        "5 to under 10 mm: the candidate found 327 of 451, worse than the current 353 by more than 5%",
        "10 mm or more: 129 of 148 against 129 of 148: ok",
-       "under 5 mm: a gain of -58 lesions, 95% interval over patients -135 to +4: within chance",
+       "under 5 mm: 58 fewer lesions, 95% interval over patients -135 to +4: within chance",
        "extra marks per scan rose by 0.42, more than 0.25"
       ],
       "extra_marks_per_scan": {
@@ -268,7 +269,88 @@
         -135.0,
         4.0
        ],
-       "beyond_chance": false
+       "beyond_chance": false,
+       "worse_beyond_chance": false
+      }
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    },
+    "curated_vetted against nnunet24": {
+     "candidate": "Curated model, vetted (its lone marks held back)",
+     "against": "nnU-Net BraTS 2024",
+     "every_patient_never_seen": {
+      "decision": "pass",
+      "passed": true,
+      "reasons": [
+       "under 5 mm: 211 of 865 against 163 of 865: ok",
+       "5 to under 10 mm: 321 of 451 against 301 of 451: ok",
+       "10 mm or more: 129 of 148 against 123 of 148: ok",
+       "under 5 mm: a gain of 48 lesions, 95% interval over patients +17 to +88: beyond chance",
+       "extra marks per scan: 0.39 against 0.18: ok"
+      ],
+      "extra_marks_per_scan": {
+       "candidate": 0.39,
+       "current": 0.18,
+       "allowed_rise": 0.25
+      },
+      "gain": {
+       "band": "under 5 mm",
+       "lesions": 48,
+       "ci95_by_patient": [
+        17.0,
+        88.0
+       ],
+       "beyond_chance": true,
+       "worse_beyond_chance": false
+      }
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    },
+    "curated_vetted against qtim": {
+     "candidate": "Curated model, vetted (its lone marks held back)",
+     "against": "QTIM Brain-Mets-Seg",
+     "every_patient_never_seen": {
+      "decision": "fail",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: the candidate found 211 of 865, not more than the current 285",
+       "5 to under 10 mm: the candidate found 321 of 451, worse than the current 353 by more than 5%",
+       "10 mm or more: 129 of 148 against 129 of 148: ok",
+       "under 5 mm: 74 fewer lesions, 95% interval over patients -158 to -8: worse, beyond chance",
+       "extra marks per scan: 0.39 against 0.35: ok"
+      ],
+      "extra_marks_per_scan": {
+       "candidate": 0.39,
+       "current": 0.35,
+       "allowed_rise": 0.25
+      },
+      "gain": {
+       "band": "under 5 mm",
+       "lesions": -74,
+       "ci95_by_patient": [
+        -158.0,
+        -8.0
+       ],
+       "beyond_chance": false,
+       "worse_beyond_chance": true
       }
      },
      "frozen_test_patients": {
@@ -313,7 +395,7 @@
      "device": "NVIDIA A10G"
     }
    },
-   "gate_rescored": "2026-12-01 23:56 UTC"
+   "gate_rescored": "2026-12-02 03:15 UTC"
   }
  ]
 }

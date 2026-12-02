@@ -84,13 +84,18 @@ def decide(current: dict, candidate: dict, paired: list[tuple[str, bool, bool]] 
     gain = None
     if paired is not None and MUST_BEAT_CHANCE:
         gi = gain_interval(paired)
-        gain = None if gi is None else {"band": TARGET_BAND, "lesions": gi[0], "ci95_by_patient": [gi[1], gi[2]], "beyond_chance": gi[1] > 0}
+        gain = None if gi is None else {"band": TARGET_BAND, "lesions": gi[0], "ci95_by_patient": [gi[1], gi[2]], "beyond_chance": gi[1] > 0,
+                                        "worse_beyond_chance": gi[2] < 0}
         if gi is None:
             passed = False
             reasons.append(f"{TARGET_BAND}: fewer than two patients, so chance cannot be ruled out")
+        elif gi[2] < 0:
+            passed = False
+            reasons.append(f"{TARGET_BAND}: {-gi[0]} fewer lesion{'' if gi[0] == -1 else 's'}, 95% interval over patients {gi[1]:+.0f} to {gi[2]:+.0f}: worse, beyond chance")
         elif gi[1] <= 0:
             passed = False
-            reasons.append(f"{TARGET_BAND}: a gain of {gi[0]} lesions, 95% interval over patients {gi[1]:+.0f} to {gi[2]:+.0f}: within chance")
+            what = f"a gain of {gi[0]} lesions" if gi[0] > 0 else f"{-gi[0]} fewer lesion{'' if gi[0] == -1 else 's'}" if gi[0] < 0 else "no difference"
+            reasons.append(f"{TARGET_BAND}: {what}, 95% interval over patients {gi[1]:+.0f} to {gi[2]:+.0f}: within chance")
         else:
             reasons.append(f"{TARGET_BAND}: a gain of {gi[0]} lesions, 95% interval over patients {gi[1]:+.0f} to {gi[2]:+.0f}: beyond chance")
     more = candidate["extra_marks_per_scan"] - current["extra_marks_per_scan"]

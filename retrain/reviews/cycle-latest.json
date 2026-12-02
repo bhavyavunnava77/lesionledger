@@ -1,5 +1,5 @@
 {
- "when": "2026-12-01 23:31 UTC",
+ "when": "2026-12-02 05:28 UTC",
  "stand_in": true,
  "queue": [],
  "launch": null,
@@ -79,8 +79,7 @@
     "gate"
    ],
    "done": [
-    "scored and gated",
-    "scored again: curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc's recorded gate answer was replaced (it is still a candidate)"
+    "scored and gated"
    ],
    "scores": {
     "qtim": {
@@ -262,6 +261,36 @@
       }
      },
      "extra_marks_per_scan": 0.77
+    },
+    "curated_vetted": {
+     "name": "Curated model, vetted (its lone marks held back)",
+     "hard_calls": {
+      "under 2 mm": {
+       "outlined": 0,
+       "of": 26,
+       "ci95_by_patient": [
+        0.0,
+        0.0
+       ]
+      },
+      "2 to under 5 mm": {
+       "outlined": 53,
+       "of": 160,
+       "ci95_by_patient": [
+        0.171,
+        0.574
+       ]
+      },
+      "5 to under 10 mm": {
+       "outlined": 59,
+       "of": 91,
+       "ci95_by_patient": [
+        0.218,
+        0.935
+       ]
+      }
+     },
+     "extra_marks_per_scan": 0.39
     },
     "any expert (the ceiling)": {
      "name": "any expert (the ceiling)",
@@ -449,6 +478,75 @@
       ]
      }
     },
+    "curated_vetted minus nnunet24": {
+     "under 2 mm": {
+      "difference": -1,
+      "ci95_by_patient": [
+       -3.0,
+       0.0
+      ]
+     },
+     "2 to under 5 mm": {
+      "difference": 8,
+      "ci95_by_patient": [
+       0.0,
+       20.0
+      ]
+     },
+     "5 to under 10 mm": {
+      "difference": 3,
+      "ci95_by_patient": [
+       0.0,
+       6.0
+      ]
+     }
+    },
+    "curated_vetted minus qtim": {
+     "under 2 mm": {
+      "difference": -2,
+      "ci95_by_patient": [
+       -5.0,
+       0.0
+      ]
+     },
+     "2 to under 5 mm": {
+      "difference": -26,
+      "ci95_by_patient": [
+       -68.0,
+       2.0
+      ]
+     },
+     "5 to under 10 mm": {
+      "difference": 0,
+      "ci95_by_patient": [
+       -6.0,
+       8.0
+      ]
+     }
+    },
+    "curated_vetted minus curated": {
+     "under 2 mm": {
+      "difference": 0,
+      "ci95_by_patient": [
+       0.0,
+       0.0
+      ]
+     },
+     "2 to under 5 mm": {
+      "difference": -2,
+      "ci95_by_patient": [
+       -5.0,
+       0.0
+      ]
+     },
+     "5 to under 10 mm": {
+      "difference": -1,
+      "ci95_by_patient": [
+       -3.0,
+       0.0
+      ]
+     }
+    },
     "mixture minus qtim": {
      "under 2 mm": {
       "difference": 0,
@@ -522,7 +620,8 @@
         25.0,
         112.0
        ],
-       "beyond_chance": true
+       "beyond_chance": true,
+       "worse_beyond_chance": false
       }
      },
      "frozen_test_patients": {
@@ -546,7 +645,7 @@
        "under 5 mm: the candidate found 227 of 865, not more than the current 285",
        "5 to under 10 mm: the candidate found 327 of 451, worse than the current 353 by more than 5%",
        "10 mm or more: 129 of 148 against 129 of 148: ok",
-       "under 5 mm: a gain of -58 lesions, 95% interval over patients -135 to +4: within chance",
+       "under 5 mm: 58 fewer lesions, 95% interval over patients -135 to +4: within chance",
        "extra marks per scan rose by 0.42, more than 0.25"
       ],
       "extra_marks_per_scan": {
@@ -561,7 +660,88 @@
         -135.0,
         4.0
        ],
-       "beyond_chance": false
+       "beyond_chance": false,
+       "worse_beyond_chance": false
+      }
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    },
+    "curated_vetted against nnunet24": {
+     "candidate": "Curated model, vetted (its lone marks held back)",
+     "against": "nnU-Net BraTS 2024",
+     "every_patient_never_seen": {
+      "decision": "pass",
+      "passed": true,
+      "reasons": [
+       "under 5 mm: 211 of 865 against 163 of 865: ok",
+       "5 to under 10 mm: 321 of 451 against 301 of 451: ok",
+       "10 mm or more: 129 of 148 against 123 of 148: ok",
+       "under 5 mm: a gain of 48 lesions, 95% interval over patients +17 to +88: beyond chance",
+       "extra marks per scan: 0.39 against 0.18: ok"
+      ],
+      "extra_marks_per_scan": {
+       "candidate": 0.39,
+       "current": 0.18,
+       "allowed_rise": 0.25
+      },
+      "gain": {
+       "band": "under 5 mm",
+       "lesions": 48,
+       "ci95_by_patient": [
+        17.0,
+        88.0
+       ],
+       "beyond_chance": true,
+       "worse_beyond_chance": false
+      }
+     },
+     "frozen_test_patients": {
+      "scans": 4,
+      "decision": "not enough test data",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: only 25 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "5 to under 10 mm: only 18 lesions in the test set; the gate needs 30 to tell a difference from chance",
+       "10 mm or more: only 1 lesion in the test set; the gate needs 30 to tell a difference from chance"
+      ]
+     }
+    },
+    "curated_vetted against qtim": {
+     "candidate": "Curated model, vetted (its lone marks held back)",
+     "against": "QTIM Brain-Mets-Seg",
+     "every_patient_never_seen": {
+      "decision": "fail",
+      "passed": false,
+      "reasons": [
+       "under 5 mm: the candidate found 211 of 865, not more than the current 285",
+       "5 to under 10 mm: the candidate found 321 of 451, worse than the current 353 by more than 5%",
+       "10 mm or more: 129 of 148 against 129 of 148: ok",
+       "under 5 mm: 74 fewer lesions, 95% interval over patients -158 to -8: worse, beyond chance",
+       "extra marks per scan: 0.39 against 0.35: ok"
+      ],
+      "extra_marks_per_scan": {
+       "candidate": 0.39,
+       "current": 0.35,
+       "allowed_rise": 0.25
+      },
+      "gain": {
+       "band": "under 5 mm",
+       "lesions": -74,
+       "ci95_by_patient": [
+        -158.0,
+        -8.0
+       ],
+       "beyond_chance": false,
+       "worse_beyond_chance": true
       }
      },
      "frozen_test_patients": {
@@ -585,7 +765,7 @@
        "under 5 mm: the candidate found 284 of 865, not more than the current 285",
        "5 to under 10 mm: 353 of 451 against 353 of 451: ok",
        "10 mm or more: 130 of 148 against 129 of 148: ok",
-       "under 5 mm: a gain of -1 lesions, 95% interval over patients -11 to +9: within chance",
+       "under 5 mm: 1 fewer lesion, 95% interval over patients -11 to +9: within chance",
        "extra marks per scan: 0.39 against 0.35: ok"
       ],
       "extra_marks_per_scan": {
@@ -600,7 +780,8 @@
         -11.0,
         9.0
        ],
-       "beyond_chance": false
+       "beyond_chance": false,
+       "worse_beyond_chance": false
       }
      },
      "frozen_test_patients": {
@@ -614,6 +795,13 @@
       ]
      }
     }
+   },
+   "second_look": {
+    "questions": 53,
+    "reader_had_outlined": 25,
+    "reader_had_not": 28,
+    "scans": 74,
+    "questions_per_scan": 0.72
    },
    "router": "retrain/mixture/router-ucsd-neuroradiologist-stand-in.json",
    "left_out": {}

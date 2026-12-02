@@ -132,7 +132,7 @@ One run of the whole loop on stand-in labels, to prove the code executes. It is 
 - Gate 1 covers every patient, each outlined by a version that never saw it. Gate 2 covers the frozen test patients alone, with those scans' own extra marks.
 - With `--register`, the result enters the registry as a candidate for that reader; nothing is promoted without a person.
 - `--rescore` scores and gates each reader's latest finished run again. With `--register` it replaces a candidate's recorded gate answer and dates the change (`registry.rescore`); a version a person has promoted keeps the answer they signed for.
-- Each pass is written to `reviews/cycle-<date>-<time>.json`, and the newest also to `reviews/cycle-latest.json`.
+- Each pass is written to `reviews/cycle-<date>-<time>.json` (kept on the computer, not in git), and the newest also to `reviews/cycle-latest.json`.
 - On AWS the pass would be one EventBridge Scheduler rule, `cron(0 13 * * ? *)`, running `python -m retrain.cycle --launch --register`. It is not set up: the account's owner switches on anything that can start GPU jobs.
 
 **The gate now asks about chance.** In the target band (under 5 mm), a candidate's gain over the current model must hold when patients are resampled: the 95% interval of the gain must lie above zero (`config.MUST_BEAT_CHANCE`). Without paired lesions the gate answers as before.
@@ -149,7 +149,7 @@ One run of the whole loop on stand-in labels, to prove the code executes. It is 
 - **Machines:** NVIDIA A10G and L4, one job per machine type. Folds 1 and 2 ran as first started. Fold 0 was started three times and fold 3 twice, each time on another machine type, after waiting for AWS capacity (from the job list on the launching computer, which git ignores).
 - **Compute:** 8,280 billable GPU seconds (2,371 + 2,279 + 2,061 + 1,569; 2.3 hours), about $3 to $4. Billable seconds and cost were read from AWS on the day and are not in a committed record. The registry holds each fold's training seconds (1,666, 1,612, 1,484 and 995).
 - **Then:** `python -m retrain.cycle --stand-in --register` collected the folds, rebuilt the mixture with the curated model as one more expert, refitted the reader's router (`mixture/router-ucsd-neuroradiologist-stand-in.json`), gated, and entered `curated-ucsd-neuroradiologist-stand-in-f0874bdce2bc` in the registry as a candidate for that reader.
-- **The passes after it:** each found the reader's set not due ("0 new curated scans") and started no new run, which is the cadence working. The finished run was scored and gated again. After the scoring of extra marks changed, the candidate's recorded gate answer in the registry was replaced (`gate_rescored`, 1 Dec 2026); it is still a candidate.
+- **The passes after it:** each found the reader's set not due ("0 new curated scans") and started no new run, which is the cadence working. The finished run was scored and gated again. After the scoring of extra marks changed, the candidate's recorded gate answer in the registry was replaced (`gate_rescored` in `registry.json`, with its date); it is still a candidate.
 
 **Results.** Every patient is outlined by a version that never trained on that patient. Lesions are matched by the app's 3 mm rule against the expert annotation.
 
@@ -209,3 +209,34 @@ It then starts at most one new run, because one run fills the account's four mac
 - A reader's model starts from the published weights, not from the shared curated model. Starting from the shared model will suit readers with few corrections, once a shared model exists.
 - The training job can register scans outside the model batch (a reader's own cases), but that path has not yet run on AWS.
 - `/reader` shows every reader's model held on that computer. The app has no sign-in, so it cannot show each reader only their own.
+
+## Vetting: what a reader's model may outline on its own authority (2 Dec 2026)
+
+**The finding behind it.** The curated model failed the gate on one thing: extra marks, 0.77 per scan against 0.18 where it started. Looking at those marks (all on this computer, from the outlines already collected; nothing was run on AWS):
+- 0.77 per scan over 74 scans is 57 extra marks.
+- About half of them sit where no published model marks anything: 28 of the 57. They are small: a median of 2.65 µL (2.2 mm) (`results/readers/<reader>/second_look.json`).
+
+**The rule** (`vetting.py`). The loop already says a correction becomes a label only when two readers agree. The same rule, for models:
+- **Stands:** a mark of the curated model that a published model also makes at the same place. It is part of the curated model's outline.
+- **Second look:** a mark the curated model makes alone. It is held back from the outline and listed for the reader as a question.
+
+There is no threshold, so nothing is fitted and nothing can be overfitted. The published models are the witnesses; the reader's own model and the mixture are not.
+
+**The result.** Same scoring as before: every patient outlined by a version that never trained on it.
+
+| | Hard calls, 2 to under 5 mm | All lesions under 5 mm | Extra marks per scan | Gate against the model it started from |
+|---|---|---|---|---|
+| nnU-Net BraTS 2024 (where it started) | 45 / 160 | 163 / 865 | 0.18 | |
+| Curated model, as trained | 55 / 160 | 227 / 865 | 0.77 | Fail: extra marks rose by 0.59, limit 0.25 |
+| **Curated model, vetted** | **53 / 160** | **211 / 865** | **0.39** | **Pass:** +48 lesions under 5 mm (+17 to +88 over patients, beyond chance), extra marks rose by 0.21 |
+
+- **Vetting keeps most of the gain and removes half the extra marks.** Of the 64 lesions under 5 mm the corrections added, 48 remain.
+- **Against QTIM it still fails,** and clearly: 74 fewer lesions under 5 mm (−158 to −8 over patients). The vetted model is better than the model it started from, not the best model to show.
+- **The second-look list** (`results/readers/<slug>/second_look.json`): 53 places on 74 scans that only the curated model marked. The reader had outlined 25 of them, lesions no published model marked, and had not outlined 28. Each answer is a label no published model could supply, which makes this list the most useful reading for the next cycle.
+
+**Limits.**
+- The rule was chosen after looking at these 20 patients. It has no fitted number, but the choice of rule is still a choice made with the results in view. The frozen test patient is one patient: too few to confirm it. New patients are needed.
+- The reader here is the stand-in: the collection's expert outlines.
+- A screen that puts the second-look questions to the reader one by one is not built. `/reader` shows the count and the list is a file.
+- The vetted model is the candidate plus this rule. The registry holds one candidate with both gate answers; a person who promotes it must say which.
+

@@ -234,5 +234,61 @@ class ReadersGrid(unittest.TestCase):
         self.assertEqual(sorted(r["hard_call"] for r in with_all), [False, True])
 
 
+class Vetting(unittest.TestCase):
+    """A reader's own model may outline on its own authority only what a published model also marks."""
+
+    def scans(self):
+        experts = mx.PUBLISHED + (mx.CURATED,)
+        def reg(sid, i, marked, hits, mm=3.0, extra=None):
+            return {"scan": sid, "region": i, "diameter_mm": mm, "marked": {e: e in marked for e in experts},
+                    "volume_ul": {e: 9.0 if e in marked else 0.0 for e in experts}, "part_hits": {e: e in hits for e in marked},
+                    "extra": {e: (extra if extra is not None else int(e not in hits)) for e in marked}, "positive": bool(hits)}
+        scans, lesions = {}, []
+        for p in range(4):
+            sid = f"P{p}_02"
+            regs = [
+                reg(sid, 1, ["curated", "qtim"], ["curated", "qtim"]),   # both mark the lesion: stands
+                reg(sid, 2, ["curated"], ["curated"]),                   # the curated model alone, a real lesion: a question
+                reg(sid, 3, ["curated"], []),                            # the curated model alone, nothing there: a question
+                reg(sid, 4, ["curated", "nnunet24"], []),                # two models mark what the reader did not: stands, and counts as an extra mark
+            ]
+            scans[sid] = {"context": CTX, "regions": regs, "links": {"L1": {"curated": [1], "qtim": [1]}, "L2": {"curated": [2]}}}
+            for i in (1, 2):
+                lesions.append({"scan": sid, "lesion": f"L{i}", "diameter_mm": 3.0, "band": "2 to under 5 mm", "hard_call": True})
+        return {"reference": "t", "experts": list(experts), "scans": scans}, lesions
+
+    def test_a_mark_stands_only_when_a_published_model_also_makes_it(self):
+        from retrain.vetting import alone, stands
+        rows, _ = self.scans()
+        regs = rows["scans"]["P0_02"]["regions"]
+        self.assertEqual([stands(r, mx.CURATED, mx.PUBLISHED) for r in regs], [True, False, False, True])
+        self.assertEqual([alone(r, mx.CURATED, mx.PUBLISHED) for r in regs], [False, True, True, False])
+        # another reader's model, or the model itself, is not an independent witness
+        self.assertFalse(stands({"marked": {"curated": True}}, mx.CURATED, mx.PUBLISHED))
+
+    def test_the_vetted_model_is_scored_on_what_stands_and_loses_what_it_found_alone(self):
+        rows, lesions = self.scans()
+        rep = mx.evaluate(rows, lesions)
+        as_trained, vetted = rep["methods"][mx.CURATED], rep["methods"][mx.CURATED_VETTED]
+        band = "2 to under 5 mm"
+        self.assertEqual(as_trained["hard_calls"][band]["outlined"], 8)          # both lesions on every scan
+        self.assertEqual(vetted["hard_calls"][band]["outlined"], 4)              # the one found alone is held back
+        self.assertEqual(as_trained["extra_marks_per_scan"], 2.0)                # regions 3 and 4
+        self.assertEqual(vetted["extra_marks_per_scan"], 1.0)                    # region 4 stands; region 3 became a question
+        self.assertEqual(rep["differences_on_hard_calls"]["curated_vetted minus curated"][band]["difference"], -4)
+
+    def test_the_second_look_list_holds_every_lone_mark_and_says_how_many_the_reader_had_outlined(self):
+        from retrain.vetting import second_look
+        rows, _ = self.scans()
+        look = second_look(rows["scans"], mx.CURATED, mx.PUBLISHED)
+        self.assertEqual(look["summary"], {"questions": 8, "reader_had_outlined": 4, "reader_had_not": 4, "scans": 4, "questions_per_scan": 2.0})
+        self.assertEqual({(q["scan"], q["region"]) for q in look["questions"]}, {(f"P{p}_02", i) for p in range(4) for i in (2, 3)})
+
+    def test_without_a_curated_model_nothing_is_vetted(self):
+        scans, lesions = EdgeCases().scans()
+        rep = mx.evaluate({"reference": "t", "scans": scans}, lesions)
+        self.assertNotIn(mx.CURATED_VETTED, rep["methods"])
+
+
 if __name__ == "__main__":
     unittest.main()

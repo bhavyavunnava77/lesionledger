@@ -21,7 +21,7 @@ PREP=$(grep "^prep " scripts/aws/.batch_steps | tail -1 | cut -d' ' -f2)
 # registration does not hold is registered inside the job). The batch's scans by default.
 SCANS=${SCANS:-batch/${RULE}/scans/}
 [ -n "$PREP" ] || { echo "No atlas registration of the batch (scripts/aws/batch_models.sh prep)"; exit 1; }
-CODE=/tmp/ll-crossfit-code; rm -rf "$CODE"; mkdir -p "$CODE"
+CODE=$(mktemp -d)
 cp retrain/crossfit/crossfit.py retrain/crossfit/entry.sh retrain/train/finetune.py "$CODE/"
 aws s3 sync "$CODE/" "s3://${B}/retrain/crossfit-code/" --delete --only-show-errors
 aws s3 sync "$SET/" "s3://${B}/retrain/labels/${NAME}/" --delete --only-show-errors

@@ -18,9 +18,11 @@ Each pass, in order:
      rows are rebuilt with the curated model as one more expert, and the reader's router is
      refitted. The router costs seconds on a CPU; it is refitted whenever a run is collected, and
      on demand with --rescore.
-  5. Gate. The curated model and the mixture are each held against the best published model on
-     patients they never saw, by lesion size, with the beyond-chance rule (gate.py). The frozen
-     test patients are reported apart; they are too few to decide alone.
+  5. Vet and gate. The curated model is scored twice: as trained, and vetted, with the marks it
+     makes alone held back as questions for the reader (vetting.py). Each, and the mixture, is held
+     against the published models on patients they never saw, by lesion size, with the
+     beyond-chance rule (gate.py). The frozen test patients are reported apart; they are too few
+     to decide alone.
   6. Record. reviews/cycle-<date>-<time>.json (one per pass) and cycle-latest.json. With --register, the run enters the
      registry as a candidate for its reader. Nothing is ever promoted here: a person does that.
 
@@ -58,6 +60,7 @@ from .readers import Workspace, collisions, reading_time, slug
 from .registry import add, load as load_registry, rescore
 from .testset import is_test
 from .trigger import due
+from .vetting import second_look
 
 ROWS_VERSION = 2  # raise when what build_rows_for writes changes, so cached rows are rebuilt
 REVIEWS = ROOT / "retrain" / "reviews"
@@ -237,7 +240,7 @@ def gate_all(rep: dict) -> dict:
     better?) and against the best published model (is it the best thing to show?); the mixture against
     the best published model. Each on every patient (each outlined by a version that never saw it),
     and on the frozen test patients alone."""
-    pairs = [(mixture.CURATED, BASE), (mixture.CURATED, BEST), ("mixture", BEST)]
+    pairs = [(mixture.CURATED, BASE), (mixture.CURATED, BEST), (mixture.CURATED_VETTED, BASE), (mixture.CURATED_VETTED, BEST), ("mixture", BEST)]
     return {f"{key} against {against}": _gate(rep, key, against) for key, against in pairs if key in rep["methods"]}
 
 
@@ -284,20 +287,29 @@ def rebuild_and_score(ws: Workspace, s: dict) -> dict:
         rows["built_for"] = key
         ws.root.mkdir(parents=True, exist_ok=True)
         ws.rows.write_text(json.dumps(rows))
-    return mixture.evaluate(rows, mixture.lesion_table(sorted(rows["scans"]), labels.__getitem__, outlined_by_reader=set(labels)))
+    # The reader's lesions are measured from their masks once per set of labels, and kept with the rows.
+    if "lesion_table" not in rows:
+        rows["lesion_table"] = mixture.lesion_table(sorted(rows["scans"]), labels.__getitem__, outlined_by_reader=set(labels))
+        ws.rows.write_text(json.dumps(rows))
+    return mixture.evaluate(rows, rows["lesion_table"])
 
 
 def score_reader(ws: Workspace, s: dict, state: dict, register: bool, registry: dict) -> dict:
     rep = rebuild_and_score(ws, s)
     ws.report.write_text(json.dumps(mixture.summary_of(rep), indent=1))
     gates = gate_all(rep)
+    look = None
+    if mixture.CURATED in rep["experts"]:
+        # What the curated model marks alone: held back from its vetted outline, listed for the reader.
+        look = second_look(json.loads(ws.rows.read_text())["scans"], mixture.CURATED, mixture.PUBLISHED)
+        (ws.root / "second_look.json").write_text(json.dumps(look, indent=1))
     (ws.root / "gate.json").write_text(json.dumps({"scored": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "gates": gates}, indent=1))
     ws.router.parent.mkdir(parents=True, exist_ok=True)
     ws.router.write_text(json.dumps({"reader": s.get("reader"), "status": "fitted on this reader's own outlines; for this reader's mixture only",
                                      **rep["router_fitted_on_every_patient"]}, indent=1))
     out = {"scores": {k: {"name": m["name"], "hard_calls": {b: {kk: v[kk] for kk in ("outlined", "of", "ci95_by_patient")} for b, v in m["hard_calls"].items()},
                           "extra_marks_per_scan": m["extra_marks_per_scan"]} for k, m in rep["methods"].items()},
-           "minus_qtim_on_hard_calls": rep["minus_qtim_on_hard_calls"], "differences_on_hard_calls": rep["differences_on_hard_calls"], "gate": gates, "router": str(ws.router.relative_to(ROOT)),
+           "minus_qtim_on_hard_calls": rep["minus_qtim_on_hard_calls"], "differences_on_hard_calls": rep["differences_on_hard_calls"], "gate": gates, "second_look": look["summary"] if look else None, "router": str(ws.router.relative_to(ROOT)),
            "left_out": json.loads(ws.rows.read_text())["left_out"], "done": ["scored and gated"]}
     if register and state.get("exists") and (ws.curated / "collected.json").exists():
         col = json.loads((ws.curated / "collected.json").read_text())

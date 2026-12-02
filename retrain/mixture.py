@@ -46,6 +46,7 @@ from scipy import ndimage
 
 from .config import LINK_MM
 from .contract import ROOT
+from .vetting import stands
 
 # The experts: every independent model of the batch. The BraTS-METS 2025 winner is left out
 # because it was very likely trained on these patients (docs/BATCH.md).
@@ -54,9 +55,12 @@ PUBLISHED = ("qtim", "nnunet24", "brats23_1", "aurora", "aurora_t1_t1c_flair")
 # every patient's outline comes from a version that never saw that patient) joins as one more expert
 # once it has run (retrain/collect_crossfit.py).
 CURATED = "curated"
+# The curated model with its lone marks held back (vetting.py): only the marks a published model
+# also makes stand as its outline.
+CURATED_VETTED = "curated_vetted"
 MIXTURE = "mixture"
 EXPERTS = PUBLISHED  # the default set; a run's own set is stored with its rows
-NAMES = {"curated": "Curated model (fine-tuned on the reader's corrections)", "qtim": "QTIM Brain-Mets-Seg", "nnunet24": "nnU-Net BraTS 2024", "brats23_1": "BraTS-METS 2023 winner",
+NAMES = {"curated": "Curated model (fine-tuned on the reader's corrections)", "curated_vetted": "Curated model, vetted (its lone marks held back)", "qtim": "QTIM Brain-Mets-Seg", "nnunet24": "nnU-Net BraTS 2024", "brats23_1": "BraTS-METS 2023 winner",
          "aurora": "AURORA, contrast T1", "aurora_t1_t1c_flair": "AURORA, three sequences"}
 CORE = (1, 3)
 S26 = np.ones((3, 3, 3))
@@ -391,6 +395,8 @@ def methods_for_scan(scan: dict, router: Router | None, experts: tuple[str, ...]
     are over the published models only, so they stay comparable whether or not a curated model ran."""
     regs = scan["regions"]
     out = {e: {r["region"]: [e] for r in regs if r["marked"][e]} for e in experts}
+    if CURATED in experts:
+        out[CURATED_VETTED] = {r["region"]: [CURATED] for r in regs if stands(r, CURATED, PUBLISHED)}
     out["any expert (the ceiling)"] = {r["region"]: [e for e in PUBLISHED if r["marked"][e]] for r in regs if any(r["marked"][e] for e in PUBLISHED)}
     out["vote, 2 or more experts"] = {r["region"]: [e for e in PUBLISHED if r["marked"][e]] for r in regs if sum(r["marked"][e] for e in PUBLISHED) >= 2}
     if router is not None:
@@ -437,7 +443,7 @@ def evaluate(rows: dict, lesions: list[dict]) -> dict:
     by_key = {(l["scan"], l["lesion"]): l for l in lesions}
     for l in lesions:
         by_scan.setdefault(l["scan"], []).append(l)
-    keys = [*experts, "any expert (the ceiling)", "vote, 2 or more experts", MIXTURE]  # fixed: never read off a scan
+    keys = [*experts, *([CURATED_VETTED] if CURATED in experts else []), "any expert (the ceiling)", "vote, 2 or more experts", MIXTURE]  # fixed: never read off a scan
     table, routers = [], {}
     extra_by_scan: dict[str, dict[str, int]] = {k: {} for k in keys}
     for held in patients:
@@ -481,7 +487,7 @@ def evaluate(rows: dict, lesions: list[dict]) -> dict:
         "experts": list(experts),
         "minus_qtim_on_hard_calls": {k: {b: paired_difference(seen(b, True), k, "qtim") for b in HARD_BANDS} for k in (MIXTURE, CURATED) if k in keys},
         "differences_on_hard_calls": {f"{a} minus {b}": {band: paired_difference(seen(band, True), a, b) for band in HARD_BANDS}
-                                      for a, b in ((CURATED, "nnunet24"), (CURATED, "qtim"), (MIXTURE, "qtim"), (MIXTURE, CURATED)) if a in keys and b in keys},
+                                      for a, b in ((CURATED, "nnunet24"), (CURATED, "qtim"), (CURATED_VETTED, "nnunet24"), (CURATED_VETTED, "qtim"), (CURATED_VETTED, CURATED), (MIXTURE, "qtim"), (MIXTURE, CURATED)) if a in keys and b in keys},
         "missed_by_every_published_model": {b: sum(not r["outlined_by"]["any expert (the ceiling)"] for r in seen(b, True)) for b in HARD_BANDS},
         "extra_marks_by_scan": extra_by_scan,
         "thresholds_by_held_out_patient": routers,

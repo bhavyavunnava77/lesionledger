@@ -1,0 +1,383 @@
+{
+ "what": "marks the curated model makes that no published model makes: held back from its outline and put to the reader as questions",
+ "summary": {
+  "questions": 53,
+  "reader_had_outlined": 25,
+  "reader_had_not": 28,
+  "scans": 74,
+  "questions_per_scan": 0.72
+ },
+ "questions": [
+  {
+   "scan": "BMETS0253_02",
+   "region": 6,
+   "diameter_mm": 6.8,
+   "volume_ul": 74.4,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0121_01",
+   "region": 11,
+   "diameter_mm": 5.5,
+   "volume_ul": 43.8,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0299_04",
+   "region": 7,
+   "diameter_mm": 5.5,
+   "volume_ul": 34.8,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0177_04",
+   "region": 2,
+   "diameter_mm": 5.5,
+   "volume_ul": 25.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0253_02",
+   "region": 7,
+   "diameter_mm": 3.2,
+   "volume_ul": 20.4,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0177_01",
+   "region": 8,
+   "diameter_mm": 3.2,
+   "volume_ul": 16.8,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0253_01",
+   "region": 2,
+   "diameter_mm": 3.2,
+   "volume_ul": 16.8,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0193_01",
+   "region": 7,
+   "diameter_mm": 3.6,
+   "volume_ul": 16.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0164_03",
+   "region": 2,
+   "diameter_mm": 3.9,
+   "volume_ul": 13.8,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0243_03",
+   "region": 4,
+   "diameter_mm": 3.1,
+   "volume_ul": 12.4,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0164_04",
+   "region": 8,
+   "diameter_mm": 4.4,
+   "volume_ul": 11.9,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0122_02",
+   "region": 4,
+   "diameter_mm": 3.5,
+   "volume_ul": 11.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0073_03",
+   "region": 8,
+   "diameter_mm": 3.2,
+   "volume_ul": 9.0,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0058_01",
+   "region": 26,
+   "diameter_mm": 3.2,
+   "volume_ul": 8.8,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0121_01",
+   "region": 6,
+   "diameter_mm": 3.0,
+   "volume_ul": 8.4,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0121_01",
+   "region": 10,
+   "diameter_mm": 2.4,
+   "volume_ul": 8.4,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0219_03",
+   "region": 7,
+   "diameter_mm": 2.6,
+   "volume_ul": 8.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0248_04",
+   "region": 12,
+   "diameter_mm": 3.1,
+   "volume_ul": 7.7,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0122_03",
+   "region": 3,
+   "diameter_mm": 3.0,
+   "volume_ul": 7.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0219_01",
+   "region": 12,
+   "diameter_mm": 3.3,
+   "volume_ul": 7.0,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0164_04",
+   "region": 15,
+   "diameter_mm": 2.5,
+   "volume_ul": 6.7,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0219_01",
+   "region": 1,
+   "diameter_mm": 3.2,
+   "volume_ul": 6.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0253_01",
+   "region": 7,
+   "diameter_mm": 2.4,
+   "volume_ul": 6.0,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0248_04",
+   "region": 23,
+   "diameter_mm": 2.9,
+   "volume_ul": 5.9,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0299_04",
+   "region": 1,
+   "diameter_mm": 2.4,
+   "volume_ul": 4.8,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0177_02",
+   "region": 9,
+   "diameter_mm": 2.4,
+   "volume_ul": 4.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0177_02",
+   "region": 11,
+   "diameter_mm": 2.4,
+   "volume_ul": 4.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0177_03",
+   "region": 4,
+   "diameter_mm": 2.4,
+   "volume_ul": 4.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0299_03",
+   "region": 2,
+   "diameter_mm": 2.4,
+   "volume_ul": 3.6,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0058_01",
+   "region": 27,
+   "diameter_mm": 2.5,
+   "volume_ul": 3.5,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0121_02",
+   "region": 1,
+   "diameter_mm": 2.0,
+   "volume_ul": 3.0,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0063_01",
+   "region": 3,
+   "diameter_mm": 2.0,
+   "volume_ul": 2.3,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0230_01",
+   "region": 5,
+   "diameter_mm": 1.6,
+   "volume_ul": 2.3,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0164_02",
+   "region": 12,
+   "diameter_mm": 2.9,
+   "volume_ul": 1.9,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0230_03",
+   "region": 2,
+   "diameter_mm": 2.0,
+   "volume_ul": 1.7,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0073_01",
+   "region": 2,
+   "diameter_mm": 1.0,
+   "volume_ul": 1.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0073_03",
+   "region": 2,
+   "diameter_mm": 1.0,
+   "volume_ul": 1.2,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0073_03",
+   "region": 6,
+   "diameter_mm": 1.0,
+   "volume_ul": 1.2,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0058_01",
+   "region": 19,
+   "diameter_mm": 1.0,
+   "volume_ul": 1.0,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0058_02",
+   "region": 7,
+   "diameter_mm": 1.2,
+   "volume_ul": 1.0,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0164_03",
+   "region": 4,
+   "diameter_mm": 1.2,
+   "volume_ul": 1.0,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0248_03",
+   "region": 87,
+   "diameter_mm": 1.6,
+   "volume_ul": 1.0,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0230_01",
+   "region": 13,
+   "diameter_mm": 1.5,
+   "volume_ul": 0.9,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0230_01",
+   "region": 91,
+   "diameter_mm": 1.6,
+   "volume_ul": 0.9,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0243_03",
+   "region": 1,
+   "diameter_mm": 2.0,
+   "volume_ul": 0.9,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0248_04",
+   "region": 8,
+   "diameter_mm": 1.2,
+   "volume_ul": 0.9,
+   "reader_outlined_it": true
+  },
+  {
+   "scan": "BMETS0031_01",
+   "region": 5,
+   "diameter_mm": 1.5,
+   "volume_ul": 0.8,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0076_04",
+   "region": 1,
+   "diameter_mm": 1.0,
+   "volume_ul": 0.5,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0193_04",
+   "region": 11,
+   "diameter_mm": 1.0,
+   "volume_ul": 0.5,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0243_01",
+   "region": 16,
+   "diameter_mm": 1.0,
+   "volume_ul": 0.3,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0248_02",
+   "region": 21,
+   "diameter_mm": 1.0,
+   "volume_ul": 0.3,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0265_02",
+   "region": 5,
+   "diameter_mm": 1.0,
+   "volume_ul": 0.3,
+   "reader_outlined_it": false
+  },
+  {
+   "scan": "BMETS0164_02",
+   "region": 17,
+   "diameter_mm": 0.5,
+   "volume_ul": 0.2,
+   "reader_outlined_it": false
+  }
+ ]
+}

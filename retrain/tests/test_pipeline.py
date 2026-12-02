@@ -287,6 +287,11 @@ class GateChance(unittest.TestCase):
         self.assertTrue(any("within chance" in r for r in d["reasons"]))
         clear = [(f"P{i}", True, False) for i in range(1, 21)]
         self.assertTrue(decide(cur, scored(40), clear)["passed"])
+        # A clear loss is called a loss, never "within chance".
+        worse = decide(cur, scored(5), [(f"P{i}", False, True) for i in range(1, 21)])
+        self.assertFalse(worse["passed"])
+        self.assertTrue(worse["gain"]["worse_beyond_chance"])
+        self.assertTrue(any("worse, beyond chance" in r for r in worse["reasons"]))
 
 
 class RegistryRescore(unittest.TestCase):
