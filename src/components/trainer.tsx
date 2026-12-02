@@ -284,7 +284,7 @@ export function Trainer({ c, tp, modelKey = "", expert = false, focus = null }: 
   return (
     <main className="mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2 p-2 lg:h-dvh">
       <header className="glass flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2">
-        <Link href="/cases" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, home"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <h1 className="text-[15px] font-semibold">Trainer: correct the model&apos;s outline</h1>
         <p className="text-[13px] text-ink-2">{c.id}, scan {Number(tp)}{model ? ` · started from ${model.model}` : " · no model has run on this scan"}</p>
         <p className="tnum ml-auto text-[13.5px] text-ink-2" role="timer" aria-label="Active time">Active time <span className="font-semibold text-ink">{fmtSeconds(seconds)}</span></p>

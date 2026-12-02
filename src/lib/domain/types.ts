@@ -82,6 +82,8 @@ export type Case = {
   models?: Record<string, ModelScan>;
   /** Further models run on the same scans, by scan. Each is one more second reader. */
   moreModels?: Record<string, ModelScan[]>;
+  /** Matches a reader should check, by pair of scans ("01-02"); written by scripts/match_quality.py. */
+  matches?: Record<string, import("./matches").MatchItem[]>;
 };
 
 export type TissueCase = {

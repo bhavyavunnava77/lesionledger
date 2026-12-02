@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import { Mark } from "@/components/mark";
+import { AppNav } from "@/components/app-nav";
 import { compareRecords, parseRecord, type ReviewRecord } from "@/lib/domain/agreement";
 import type { Decision } from "@/lib/domain/draft";
 import { fmtMm } from "@/lib/domain/ledger";
@@ -57,10 +56,7 @@ export default function AgreementPage() {
 
   return (
     <main className="mx-auto grid max-w-[1180px] gap-6 px-4 py-5 lg:px-10">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link href="/" className="inline-flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
-        <nav className="flex gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/registry" className="hover:text-ink">Registry</Link><Link href="/models" className="hover:text-ink">Models</Link><Link href="/agreement" aria-current="page" className="font-semibold text-ink">Two readers</Link><Link href="/reader" className="hover:text-ink">My summary</Link><Link href="/study" className="hover:text-ink">Study</Link></nav>
-      </header>
+      <AppNav at="/agreement" />
 
       <section>
         <h1 className="display max-w-[18ch] text-[38px] leading-[1.05] sm:text-[48px]">Two readers, the same scans</h1>

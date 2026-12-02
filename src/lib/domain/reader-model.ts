@@ -8,7 +8,7 @@ export type Count = { outlined: number; of: number; ci95_by_patient: Interval };
 export type Difference = { difference: number; ci95_by_patient: Interval };
 export type GateAnswer = {
   decision: string; passed: boolean; reasons: string[];
-  gain?: { band: string; lesions: number; ci95_by_patient: [number, number]; beyond_chance: boolean };
+  gain?: { band: string; lesions: number; ci95_by_patient: [number, number]; beyond_chance: boolean; worse_beyond_chance?: boolean };
   extra_marks_per_scan?: { candidate: number; current: number; allowed_rise: number };
 };
 export type RawReaderModel = {
@@ -31,17 +31,19 @@ export type RawReaderModel = {
     due: { due: boolean; why: string; new_scans?: number; new_patients?: number };
   } | null;
   cadence: { min_new_scans: number; min_new_patients: number; min_days_between_runs: number } | null;
+  /** The marks the curated model makes alone (retrain/vetting.py): held back from its vetted outline. */
+  secondLook?: { questions: number; reader_had_outlined: number; reader_had_not: number; scans: number } | null;
 };
 
 export const BAND = "2 to under 5 mm";
-export const CURATED = "curated", BASE = "nnunet24", BEST = "qtim", MIXTURE = "mixture";
+export const CURATED = "curated", VETTED = "curated_vetted", BASE = "nnunet24", BEST = "qtim", MIXTURE = "mixture";
 export const EXPERT_NAMES: Record<string, string> = {
-  curated: "Your curated model", qtim: "QTIM Brain-Mets-Seg", nnunet24: "nnU-Net BraTS 2024", brats23_1: "BraTS-METS 2023 winner",
+  curated: "Your curated model", curated_vetted: "Your model, vetted", qtim: "QTIM Brain-Mets-Seg", nnunet24: "nnU-Net BraTS 2024", brats23_1: "BraTS-METS 2023 winner",
   aurora: "AURORA, contrast T1", aurora_t1_t1c_flair: "AURORA, three sequences", mixture: "Your mixture",
 };
 
-export type Dot = { key: string; label: string; role: "start" | "yours" | "mixture" | "best"; outlined: number; of: number; low: number | null; high: number | null; extraPerScan: number };
-export type Verdict = { against: string; passed: boolean; word: string; plain: string };
+export type Dot = { key: string; label: string; role: "start" | "yours" | "vetted" | "mixture" | "best"; outlined: number; of: number; low: number | null; high: number | null; extraPerScan: number };
+export type Verdict = { what: "As trained" | "Vetted"; against: string; passed: boolean; word: string; plain: string };
 export type Lean = { expert: string; name: string; weight: number };
 export type Meter = { label: string; have: number; need: number };
 export type ReaderModelView = {
@@ -54,6 +56,8 @@ export type ReaderModelView = {
   dots: Dot[];
   of: number;
   verdicts: Verdict[];
+  /** What it marks alone, put to the reader as questions; null when nothing was vetted. */
+  secondLook: { questions: number; outlined: number; not: number } | null;
   next: { due: boolean; meters: Meter[]; earliest: string | null; why: string };
   leans: Lean[];
   time: string;
@@ -82,14 +86,15 @@ export function leans(router: RawReaderModel["router"]): Lean[] {
 }
 
 /** The gate's answer in a sentence a radiologist can act on. */
-export function verdict(g: { against: string; every_patient_never_seen: GateAnswer }): Verdict {
+export function verdict(g: { against: string; every_patient_never_seen: GateAnswer }, what: Verdict["what"] = "As trained"): Verdict {
   const a = g.every_patient_never_seen;
   const parts: string[] = [];
   if (a.gain) {
     const [lo, hi] = a.gain.ci95_by_patient;
     const n = a.gain.lesions;
     // The gate's band is every lesion under 5 mm you outlined, new or not (gate.py: TARGET_BAND).
-    const range = `${Math.round(lo)} to ${Math.round(hi)} over patients${a.gain.beyond_chance ? ", beyond chance" : ", within chance"}`;
+    // Beyond chance in either direction: the whole interval above zero (a gain) or below it (a loss).
+    const range = `${Math.round(lo)} to ${Math.round(hi)} over patients${a.gain.beyond_chance || hi < 0 ? ", beyond chance" : ", within chance"}`;
     parts.push(n > 0 ? `${n} more of all your lesions under 5 mm (${range})` : n < 0 ? `${-n} fewer of all your lesions under 5 mm (${range})` : `no more of your lesions under 5 mm (${range})`);
   }
   if (a.extra_marks_per_scan) {
@@ -100,7 +105,7 @@ export function verdict(g: { against: string; every_patient_never_seen: GateAnsw
   }
   if (a.decision === "not enough test data") parts.push("too few lesions to decide");
   const word = a.passed ? "Passed" : a.decision === "not enough test data" ? "Cannot tell yet" : "Held back";
-  return { against: g.against, passed: a.passed, word, plain: parts.length ? `${parts[0][0].toUpperCase()}${parts.join("; ").slice(1)}.` : a.reasons.join(" ") };
+  return { what, against: g.against, passed: a.passed, word, plain: parts.length ? `${parts[0][0].toUpperCase()}${parts.join("; ").slice(1)}.` : a.reasons.join(" ") };
 }
 
 export function describe(raw: RawReaderModel): ReaderModelView {
@@ -125,25 +130,29 @@ export function describe(raw: RawReaderModel): ReaderModelView {
       reader: raw.reader, standIn, trained: false, status: { word: "Not trained yet", tone: "none" },
       headline: "Your curated model trains once your corrections are enough to learn from.",
       detail: [`It needs ${cad.min_new_scans} corrected scans from ${cad.min_new_patients} patients, and trains at most once every ${cad.min_days_between_runs} days.`],
-      dots: [], of: 0, verdicts: [], next, leans: leans(raw.router), time, lineage: [],
+      dots: [], of: 0, verdicts: [], secondLook: null, next, leans: leans(raw.router), time, lineage: [],
     };
   }
   const c = (k: string) => m[k]?.hard_calls[BAND];
-  const yours = c(CURATED)!, start = c(BASE), best = c(BEST), mix = c(MIXTURE);
+  const yours = c(CURATED)!, vetted = c(VETTED), start = c(BASE), best = c(BEST), mix = c(MIXTURE);
   const of = yours.of;
   const dot = (key: string, role: Dot["role"], v: Count | undefined): Dot[] => v ? [{
     key, role, label: key === BASE ? `Where it started: ${EXPERT_NAMES[BASE]}` : key === BEST ? `Best published model: ${EXPERT_NAMES[BEST]}` : EXPERT_NAMES[key] ?? key,
     outlined: v.outlined, of: v.of, low: v.ci95_by_patient ? v.ci95_by_patient[0] * v.of : null, high: v.ci95_by_patient ? v.ci95_by_patient[1] * v.of : null,
     extraPerScan: m[key].extra_marks_per_scan,
   }] : [];
-  const dots = [...dot(BASE, "start", start), ...dot(CURATED, "yours", yours), ...dot(MIXTURE, "mixture", mix), ...dot(BEST, "best", best)];
-  const verdicts = Object.entries(raw.gates ?? {}).filter(([k]) => k.startsWith(`${CURATED} against`)).map(([, g]) => verdict(g));
+  const dots = [...dot(BASE, "start", start), ...dot(CURATED, "yours", yours), ...dot(VETTED, "vetted", vetted), ...dot(MIXTURE, "mixture", mix), ...dot(BEST, "best", best)];
+  const verdicts = Object.entries(raw.gates ?? {}).flatMap(([k, g]) =>
+    k.startsWith(`${CURATED} against`) ? [verdict(g)] : k.startsWith(`${VETTED} against`) ? [verdict(g, "Vetted")] : []);
+  const vettedVsStart = raw.gates?.[`${VETTED} against ${BASE}`]?.every_patient_never_seen;
   const vsStart = raw.gates?.[`${CURATED} against ${BASE}`]?.every_patient_never_seen;
   const vsBest = raw.gates?.[`${CURATED} against ${BEST}`]?.every_patient_never_seen;
   const passedAny = !!(vsStart?.passed || vsBest?.passed);
   const status: ReaderModelView["status"] = raw.version.status === "released" ? { word: "Released", tone: "released" }
     : raw.version.status === "shadow" ? { word: "In shadow", tone: "shadow" }
-    : passedAny ? { word: "Candidate · passed, waiting for a signature", tone: "waiting" } : { word: "Candidate · held back by the gate", tone: "held" };
+    : passedAny ? { word: "Candidate · passed, waiting for a signature", tone: "waiting" }
+    : vettedVsStart?.passed ? { word: "Candidate · passes vetted, waiting for a signature", tone: "waiting" }
+    : { word: "Candidate · held back by the gate", tone: "held" };
   const moved = start ? yours.outlined - start.outlined : null;
   const headline = start
     ? `Your corrections moved it from ${start.outlined} to ${yours.outlined} of ${of} small new foci.`
@@ -156,7 +165,10 @@ export function describe(raw: RawReaderModel): ReaderModelView {
   }
   const ex = vsStart?.extra_marks_per_scan;
   if (ex && ex.candidate - ex.current > ex.allowed_rise) {
-    detail.push(`It also makes ${fixed(ex.candidate)} marks per scan you did not make, against ${fixed(ex.current)} where it started. The gate allows a rise of ${fixed(ex.allowed_rise)}, so it stays a candidate.`);
+    detail.push(`As trained it also makes ${fixed(ex.candidate)} marks per scan you did not make, against ${fixed(ex.current)} where it started: more than the gate allows.`);
+  }
+  if (vetted && m[VETTED]) {
+    detail.push(`Vetted, with the marks it makes alone held back, it outlines ${vetted.outlined} and makes ${fixed(m[VETTED].extra_marks_per_scan)}: ${vettedVsStart?.passed ? "that passes the gate against the model it started from" : "the gate still holds it back"}.`);
   }
   if (best && best.outlined > yours.outlined) detail.push(`${EXPERT_NAMES[BEST]} still outlines more of them: ${best.outlined}.`);
   const folds = Object.values(raw.version.folds ?? {});
@@ -170,5 +182,6 @@ export function describe(raw: RawReaderModel): ReaderModelView {
     { label: "Scored on", value: `${plural(raw.report!.scans, "scan")} of ${plural(raw.report!.patients, "patient")}, against your own outlines` },
     { label: "Version", value: `${raw.version.id}, ${raw.version.added}` },
   ];
-  return { reader: raw.reader, standIn, trained: true, status, headline, detail, dots, of, verdicts, next, leans: leans(raw.router), time, lineage };
+  const look = raw.secondLook ? { questions: raw.secondLook.questions, outlined: raw.secondLook.reader_had_outlined, not: raw.secondLook.reader_had_not } : null;
+  return { reader: raw.reader, standIn, trained: true, status, headline, detail, dots, of, verdicts, secondLook: look, next, leans: leans(raw.router), time, lineage };
 }

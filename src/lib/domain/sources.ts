@@ -9,7 +9,7 @@ export type Source =
   | { kind: "reader"; scan: number; image: number }
   | { kind: "ai"; model: string; run: AiRun | null };
 
-// The model planned for the AI layer: a research model with public pretrained weights
+// The name shown for the AI layer when no model run is on record: a research model with public pretrained weights
 // (github.com/QTIM-Lab/Brain-Mets-Seg). Its regulatory status has not been verified
 // either way, so the label says only what has been: "research model".
 export const AI_MODEL = "QTIM Brain-Mets-Seg";

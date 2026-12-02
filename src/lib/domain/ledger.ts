@@ -105,12 +105,14 @@ export function cautions(row: Row, ctx: Context): string[] {
   }
   // A lesion that grows, or comes back, after radiation: recurrence and treatment effect look alike.
   if ((row.change === "reappeared" || row.change === "larger") && row.radiationSince.length) {
-    out.push(`Radiation was given before scan ${scanList(row.radiationSince)}, after this lesion was first seen. Growth at a treated site can be recurrence or treatment effect. The collection does not record which lesions were treated.`);
+    out.push(`Radiation was given before scan${row.radiationSince.length > 1 ? "s" : ""} ${scanList(row.radiationSince)}, after this lesion was first seen. Growth at a treated site can be recurrence or treatment effect. The collection does not record which lesions were treated.`);
   } else if (row.needsAccount && ctx.radiationBetween) out.push("Radiation was given between these scans. New enhancement inside a treated field can be treatment effect. The collection does not record which sites were treated.");
   if (row.change === "reappeared") {
     const before = Math.max(...row.seenEarlier.map((tp) => row.track.scans[tp].diameter_mm));
-    out.push(`Outlined on scan ${scanList(row.seenEarlier)} (up to ${fmtMm(before)}), not on the prior scan. A known site, not a new one.`);
+    out.push(`Outlined on scan${row.seenEarlier.length > 1 ? "s" : ""} ${scanList(row.seenEarlier)} (up to ${fmtMm(before)}), not on the prior scan. A known site, not a new one.`);
   }
+  // The scanner itself, as the collection's MRI table records it (manufacturer and model), when the two scans differ.
+  if (row.needsAccount && ctx.prior.scanner && ctx.current.scanner && ctx.prior.scanner !== ctx.current.scanner) out.push(`Different scanners: ${ctx.prior.scanner} on the prior scan, ${ctx.current.scanner} on this one.`);
   if (row.small && row.needsAccount) out.push(`Small focus (${fmtMm((row.current ?? row.prior)!.diameter_mm)}); ${ctx.fieldChange ? "comparison is limited by the difference in technique." : "near the limit of what the scan resolves."}`);
   if (row.current && row.current.parts > 1) out.push(`Drawn as ${row.current.parts} separate parts on the current scan. The diameter is measured across them, so it overstates the size of each part.`);
   return out;

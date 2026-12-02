@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Niivue } from "@niivue/niivue";
-import { ChevronLeft, ChevronRight, Contrast, FileOutput, ScanEye, Keyboard, LayoutGrid, Maximize2, Microscope, Minimize2, Repeat, Ruler, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Contrast, FileOutput, ScanEye, Keyboard, LayoutGrid, Lock, Maximize2, Server, Microscope, Minimize2, Repeat, Ruler, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { Case, CaseIndex, ScanMeta } from "@/lib/domain/types";
 import { compare, context, fmtMm, scanNo } from "@/lib/domain/ledger";
 import { check, open, revise, sentenceFor, type Decision, type OutlineCall, type OutlineRecord } from "@/lib/domain/draft";
@@ -15,7 +15,7 @@ import { draftFor } from "@/lib/domain/drafts";
 import { live, type Link as SentenceLink } from "@/lib/domain/link";
 import { accrue, emptyReading, type Reading } from "@/lib/domain/timing";
 import { ScanView, type Lut, type Overlay, type ScanHandle } from "./scan-view";
-import { Draft, Ledger, Timeline } from "./panels";
+import { Draft, Ledger, PriorPicker, Timeline } from "./panels";
 import { LookBack } from "./lookback";
 import { CHANGE, rgb } from "./status";
 import { Mark } from "./mark";
@@ -25,6 +25,8 @@ import { ai as aiSource, expert, sourceLabel } from "@/lib/domain/sources";
 import type { Standards } from "@/lib/domain/standards";
 import { CaseNav } from "./case-nav";
 import { ExportDialog } from "./export-dialog";
+import { PacsPanel } from "./pacs-panel";
+import { accepted, fhirBundle } from "@/lib/domain/exports";
 import { LinkDialog } from "./link-dialog";
 import { NextStep } from "./next-step";
 import { ReportView } from "./report-view";
@@ -33,6 +35,7 @@ import { recordCall, type CallRecord } from "@/lib/domain/trace";
 import { ARM_WORD, type Arm } from "@/lib/domain/study";
 import { nextStep } from "@/lib/domain/next-step";
 import { MODEL_RINGS, SecondReader, type ModelCall } from "./second-reader";
+import { matchChecks, type MatchCall } from "@/lib/domain/matches";
 import type { Frame3D, Lesion3D } from "./brain3d";
 
 const Brain3D = dynamic(() => import("./brain3d"), { ssr: false, loading: () => <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div> });
@@ -75,6 +78,8 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
   const closeSecond = useCallback(() => setSecond(false), []);
   const [rings, setRings] = useState<Record<string, Record<string, boolean>>>({});
   const [modelCalls, setModelCalls] = useState<Record<string, Record<string, ModelCall>>>({});
+  // The reader's answers on the lesion matches the ledger asks them to check (matches.ts).
+  const [matchCalls, setMatchCalls] = useState<Record<string, Record<number, MatchCall>>>({});
   // For each call: when, where, and what evidence was in front of the reader (trace.ts).
   const [made, setMade] = useState<Record<string, Record<number, CallRecord>>>({});
   // The reader's call on today's outline, per lesion: accepted, edited or rejected. Kept apart from the call on when it appeared.
@@ -102,6 +107,9 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
     setBlink(latch.current);
   }, []);
   const [planes, setPlanes] = useState(false); // axial, coronal and sagittal together
+  // The 3D model is two megabytes: it is fetched after the two scans are on screen, not in competition with them.
+  const [scansUp, setScansUp] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setScansUp(true), 10_000); return () => window.clearTimeout(t); }, []);
   const [reading, setReading] = useState(false); // the two scans take the whole height, on neutral grey
   const [drag, setDrag] = useState<"window" | "measure">("window");
   const [preset, setPreset] = useState<"default" | "narrow" | "wide">("default");
@@ -138,6 +146,9 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
     history.replaceState(history.state, "", u);
   }, [view, traceId]);
   const [exporting, setExporting] = useState(false);
+  // The imaging archive panel: query, retrieve, send and verify over DICOMweb.
+  const [archiving, setArchiving] = useState(false);
+  const closeArchive = useCallback(() => setArchiving(false), []);
   const closeExport = useCallback(() => setExporting(false), []);
 
   // The read survives a refresh: kept in this browser only, per case. Restored once, after
@@ -151,7 +162,7 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
       if (s?.v === 1) {
         if (s.pair && c.scans.some((x) => x.tp === s.pair.prior) && c.scans.some((x) => x.tp === s.pair.current)) setPair(s.pair);
         setDrafts(s.drafts ?? {}); setDecisions(s.decisions ?? {}); setLookbacks(s.lookbacks ?? {}); setInserted(s.inserted ?? {});
-        setLinks(s.links ?? {}); setRings(s.rings ?? {}); setModelCalls(s.modelCalls ?? {}); setMade(s.made ?? {}); setOutlines(s.outlines ?? {}); setArms(s.arms ?? {}); setReaderLabel(typeof s.reader === "string" ? s.reader : "");
+        setLinks(s.links ?? {}); setRings(s.rings ?? {}); setModelCalls(s.modelCalls ?? {}); setMatchCalls(s.matchCalls ?? {}); setMade(s.made ?? {}); setOutlines(s.outlines ?? {}); setArms(s.arms ?? {}); setReaderLabel(typeof s.reader === "string" ? s.reader : "");
       }
     } catch { /* storage off or unreadable: start fresh */ }
     const ask = fromAddress.current;
@@ -165,8 +176,8 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
   /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!restored) return;
-    try { localStorage.setItem(store, JSON.stringify({ v: 1, pair, drafts, decisions, lookbacks, inserted, links, rings, modelCalls, made, outlines, arms, reader: readerLabel })); } catch { /* storage full or off */ }
-  }, [restored, store, pair, drafts, decisions, lookbacks, inserted, links, rings, modelCalls, made, outlines, arms, readerLabel]);
+    try { localStorage.setItem(store, JSON.stringify({ v: 1, pair, drafts, decisions, lookbacks, inserted, links, rings, modelCalls, matchCalls, made, outlines, arms, reader: readerLabel })); } catch { /* storage full or off */ }
+  }, [restored, store, pair, drafts, decisions, lookbacks, inserted, links, rings, modelCalls, matchCalls, made, outlines, arms, readerLabel]);
 
   const k = keyOf(pair);
   const start = draftFor(c.id, pair.prior, pair.current);
@@ -229,7 +240,16 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
   const myRings = useMemo(() => (lockCount ? {} : rings[k] ?? (myArm === "shown" ? Object.fromEntries(readers.map((m) => [m.key ?? "", true])) : {})), [rings, k, lockCount, myArm, readers]);
   const ringList = useMemo(() => readers.map((m, i) => ({ url: `/data/ucsd/${c.id}/${currentTp}_model${m.key ? `_${m.key}` : ""}_edges.nii.gz`, rgb: MODEL_RINGS[i % MODEL_RINGS.length].rgb, on: Boolean(myRings[m.key ?? ""]) })), [readers, c.id, currentTp, myRings]);
   const setRing = (key: string, on: boolean) => setRings((all) => ({ ...all, [k]: { ...(all[k] ?? {}), [key]: on } }));
+  // Opening the second readers after the read draws their outlines on the image, once: what a
+  // model outlined is seen on the scan, and a reader who then hides a ring keeps it hidden.
+  const openSecond = () => {
+    setSecond(true);
+    if (!lockCount) setRings((all) => (all[k] ? all : { ...all, [k]: Object.fromEntries(readers.map((m) => [m.key ?? "", true])) }));
+  };
   const myCalls = useMemo(() => modelCalls[k] ?? {}, [modelCalls, k]);
+  const matchList = useMemo(() => matchChecks(c, priorTp, currentTp), [c, priorTp, currentTp]);
+  const myMatches = useMemo(() => matchCalls[k] ?? {}, [matchCalls, k]);
+  const setMatch = (id: number, call: MatchCall | null) => setMatchCalls((all) => { const mine = { ...(all[k] ?? {}) }; if (call) mine[id] = call; else delete mine[id]; return { ...all, [k]: mine }; });
 
   const selRow = rows.find((r) => r.id === selected) ?? null;
   const priorRef = useRef<ScanHandle>(null), currentRef = useRef<ScanHandle>(null);
@@ -320,7 +340,7 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
   const add = () => write(dec, lbs);
   const reset = () => {
     const without = <T,>(all: Record<string, T>) => { const n = { ...all }; delete n[k]; return n; };
-    setDrafts(without); setDecisions(without); setLookbacks(without); setInserted(without); setLinks(without); setRings(without); setModelCalls(without); setMade(without); setOutlines(without); setArms(without);
+    setDrafts(without); setDecisions(without); setLookbacks(without); setInserted(without); setLinks(without); setRings(without); setModelCalls(without); setMatchCalls(without); setMade(without); setOutlines(without); setArms(without);
     setEditing(false);
     setLooking(null);
   };
@@ -412,14 +432,27 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
   }, [blinkDown, blinkUp]);
 
   const at = rows.findIndex((r) => r.id === selected);
+  // While a scan is arriving, its pane shows a small picture of the slice the viewer will open on:
+  // the middle one, or the one being read when the comparison changes. Drawn by the server from
+  // the same display volume, in the same orientation and window (lib/server/slice), over the
+  // whole slice; not offered when the view is closed in on a lesion or split into three planes.
+  const previewOf = (tp: string) => {
+    if (seqNow === "t1n" || zoomedIn || planes) return null;
+    const [nx, ny, nz] = c.shape, across = nx * c.voxel_mm[0], down = ny * c.voxel_mm[1], fov = Math.ceil(Math.max(across, down));
+    const image = slice?.i ?? Math.round(nz / 2 - 0.5) + 1;
+    return { src: `/api/slice?case=${c.id}&scan=${tp}&x=${Math.round((nx - 1) / 2)}&y=${Math.round((ny - 1) / 2)}&image=${image}&fov=${fov}&size=320&seq=${seqNow}`, w: fov / across, h: fov / down };
+  };
   const well = (role: "prior" | "current") => {
     const tp = pair[role], meta = role === "prior" ? ctx.prior : ctx.current;
     const flipped = role === "current" && blink; // the prior scan, shown in the current well
     const shown = flipped ? ctx.prior : meta;
     const w = wins[role];
     const entry = selRow ? (role === "prior" || flipped ? selRow.prior : selRow.current) : null;
+    // On the prior image, its label is the control that changes which earlier scan it is (when there is a choice).
+    const pickPrior = role === "prior" && c.scans.findIndex((s) => s.tp === pair.current) >= 2
+      ? <PriorPicker c={c} prior={pair.prior} current={pair.current} onPick={(prior) => choose({ prior, current: pair.current })} /> : null;
     return (
-      <div className={`well relative min-h-[220px] sm:min-h-[300px] lg:min-h-0 ${flipped ? "ring-2 ring-larger" : ""}`}>
+      <div className={`well relative h-[220px] sm:h-[300px] lg:h-auto lg:min-h-0 ${flipped ? "ring-2 ring-larger" : ""}`}>
         <ScanView
           ref={role === "prior" ? priorRef : currentRef}
           image={`${base}/${tp}_${seqNow}.nii.gz`}
@@ -432,17 +465,20 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
           alt={role === "current" ? { image: `${base}/${priorTp}_${seqNow}.nii.gz`, window: baseWindow("prior") } : null}
           rings={role === "current" ? ringList : undefined}
           showAlt={flipped}
+          preview={previewOf(tp)}
           drag={drag}
           onWindow={(lo, hi) => setWins((all) => ({ ...all, [role]: [Math.round(lo), Math.round(hi)] }))}
-          onReady={(nv) => { nvs.current[role] = nv; link(); if (selected != null) focus(selected); }}
+          onReady={(nv) => { nvs.current[role] = nv; link(); if (selected != null) focus(selected); if (role === "current") setScansUp(true); }}
           onSlice={role === "current" ? (i, n) => setSlice({ i, n }) : undefined}
         />
         {/* Top left: which scan this is. Top right: how it was acquired and how it is displayed. */}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2 text-[12px]">
+          {role === "prior" && pickPrior ? pickPrior : (
           <p className={`whitespace-nowrap rounded-md px-1.5 py-0.5 backdrop-blur ${flipped ? "bg-larger text-[#1a1203]" : "bg-black/55"}`}>
             <span className="font-semibold">{flipped || role === "prior" ? "Prior" : "Current"}</span>{" "}
             <span className={`tnum ${flipped ? "" : "text-ink-2"}`}>scan {scanNo(flipped ? priorTp : tp)}<span className="max-sm:hidden"> · {shown.months_from_first ? `month ${shown.months_from_first}` : "first scan"}</span>{flipped ? (latched ? " · blink on, press B to return" : ", shown while you hold B") : ""}</span>
           </p>
+          )}
           <p className="tnum whitespace-nowrap rounded-md bg-black/55 px-1.5 py-0.5 text-right text-ink-2 backdrop-blur">
             {SEQ_WORD[seqNow]}{shown.field_strength_t ? ` · ${shown.field_strength_t} T` : ""}
             {role === "current" && !flipped && ctx.monthsBetween ? <span className="hidden min-[1400px]:inline"> · {ctx.monthsBetween} mo after prior</span> : null}
@@ -473,7 +509,7 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
     );
   };
 
-  const guideProps = { step: guide, models: readers.length, onShow: show, onOutline: (id: number, o: OutlineCall) => setOutline(id, o, "guide"), onDecide: (id: number, d: Decision) => decide(id, d, "guide"), onAdd: add, onModels: () => setSecond(true), onExport: () => setExporting(true) };
+  const guideProps = { step: guide, models: readers.length, onShow: show, onOutline: (id: number, o: OutlineCall) => setOutline(id, o, "guide"), onDecide: (id: number, d: Decision) => decide(id, d, "guide"), onAdd: add, onModels: openSecond, onExport: () => setExporting(true), onPacs: () => setArchiving(true) };
 
   return (
     <>
@@ -482,26 +518,33 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
       {reading
         ? <div aria-hidden className="fixed inset-0 -z-10 bg-[#0a0a0b]" /> /* neutral grey around the images while reading */
         : <div aria-hidden className="roomlight" style={{ background: openItems.length ? "rgb(255 107 87 / 0.5)" : "rgb(55 198 192 / 0.42)" }} />}
-      <header className="glass flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-1.5 lg:flex-nowrap">
-        <Link href="/cases" className="flex shrink-0 items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display hidden text-[17px] 2xl:inline">LesionLedger</span></Link>
+      {/* Two groups. What is on screen (the patient and the two scans being compared), then the views
+          and actions. With room they share one line; without it the second group moves to the line
+          below, so the choice of scans is always shown whole and never has to be scrolled to. */}
+      <header className="glass flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-1.5 max-lg:gap-y-2">
+        <div className="flex min-w-0 max-w-full items-center gap-x-2.5 max-lg:contents">
+        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="LesionLedger, home"><Mark size={22} /><span className="display hidden text-[17px] 2xl:inline">LesionLedger</span></Link>
         <label className="flex shrink-0 items-center gap-2 text-[12.5px] text-ink-3">
           <span className="hidden min-[1500px]:inline">Case</span>
           <select value={c.id} onChange={(e) => router.push(`/case/${e.target.value}`)} aria-label="Case" className="h-8 max-w-[176px] rounded-lg bg-black/40 px-2 text-[13px] text-ink ring-1 ring-edge">
             {cases.map((x) => <option key={x.id} value={x.id}>{x.id} ({x.primary.toLowerCase()})</option>)}
           </select>
         </label>
-        {/* The scans can outnumber the room: this strip scrolls sideways before the header wraps. */}
-        <div className="scroll min-w-0 overflow-x-auto lg:shrink"><Timeline c={c} prior={pair.prior} current={pair.current} onPick={(prior, current) => choose({ prior, current })} /></div>
-        <button className="btn btn-quiet h-8 shrink-0 px-2 text-[12.5px]" aria-pressed={pair.prior === c.scans[0].tp} onClick={() => choose({ prior: c.scans[0].tp, current: pair.current === c.scans[0].tp ? c.scans[1].tp : pair.current })} title="Compare the current scan with the first scan">vs first</button>
+        {/* Only a patient with more comparisons than a whole line holds makes this strip scroll. */}
+        <div className="scroll min-w-0 overflow-x-auto"><Timeline c={c} prior={pair.prior} current={pair.current} onPick={(prior, current) => choose({ prior, current })} /></div>
+        </div>
+        <div className="flex min-w-0 grow items-center gap-x-2.5 max-lg:contents">
         <div className="shrink-0"><CaseNav id={c.id} at="" view={view === "trace" ? "report" : view} onView={toView} /></div>
         {myArm ? <Link href="/study" className="shrink-0 rounded-lg bg-back/12 px-2.5 py-1 text-[12.5px] font-semibold text-back ring-1 ring-back/40" title="This read is part of the reader study">Study read · {ARM_WORD[myArm]}</Link> : null}
         <div className="ml-auto flex shrink-0 items-center gap-2 max-lg:ml-0 max-lg:shrink max-lg:flex-wrap">
           <Link href="/tissue" className="btn btn-quiet h-8 px-2 text-[12.5px]" title="Resected lesions with their tissue slides"><Microscope size={14} aria-hidden /><span className="hidden min-[1600px]:inline">Tissue cases</span><span className="sr-only min-[1600px]:hidden">Tissue cases</span></Link>
-          {model ? <button className="btn h-8 whitespace-nowrap px-2.5 text-[12.5px]" onClick={() => setSecond(true)} aria-label="Second reader" title={`${model.model}, a research model, as a second reader. Shown after your own read.`}><ScanEye size={14} aria-hidden /><span className="min-[1700px]:hidden">Model</span><span className="hidden min-[1700px]:inline">Second reader</span></button> : null}
+          {model ? <button className="btn h-8 whitespace-nowrap px-2.5 text-[12.5px]" onClick={second ? closeSecond : openSecond} aria-pressed={second} aria-label="Second reader" title={lockCount ? `${readers.length > 1 ? `${readers.length} research models have` : "A research model has"} outlined this scan. Shown after your own read: ${lockCount} change${lockCount === 1 ? "" : "s"} still to decide.` : `What ${readers.length > 1 ? `${readers.length} research models` : "a research model"} outlined on this scan, beside your read.`}><ScanEye size={14} aria-hidden /><span className="min-[1700px]:hidden">AI read</span><span className="hidden min-[1700px]:inline">AI second read</span>{lockCount ? <Lock size={11} aria-hidden className="text-ink-3" /> : null}</button> : null}
+          <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setArchiving(true)} aria-label="PACS" title="The imaging archive: query, retrieve, send this scan's outlines and report, and verify the round trip"><Server size={14} aria-hidden /><span className="max-[1399px]:hidden">PACS</span></button>
           <button className="btn h-8 px-2.5 text-[12.5px]" onClick={() => setExporting(true)}><FileOutput size={14} aria-hidden />Export</button>
           <p role="status" className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[13px] font-semibold ring-1 ${openItems.length ? "bg-new/12 text-new ring-new/40" : "bg-smaller/10 text-smaller ring-smaller/35"}`}>
             {openItems.length ? `${openItems.length} change${openItems.length === 1 ? "" : "s"} not in the draft` : "Draft accounts for every change"}
           </p>
+        </div>
         </div>
       </header>
 
@@ -510,8 +553,9 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
           sentence={lookSentence} inDraft={Boolean(lookSentence && text.includes(lookSentence))} onUse={add} onClose={() => { setLooking(null); }} evidence={evidence} />
       ) : (
       <>
-      {/* One row of reading tools, over the full width. Short names; each says more on hover. */}
-      <div className="glass flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1.5" role="toolbar" aria-label="Reading tools">
+      {/* One row of reading tools, over the full width. Short names; each says more on hover.
+          On a phone the row scrolls sideways instead of wrapping, so the scans are on the first screen. */}
+      <div className="glass scroll flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1.5 max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:[&>*]:shrink-0" role="toolbar" aria-label="Reading tools">
         <div className="seg" role="group" aria-label="Sequence">
           <button aria-pressed={seqNow === "t1c"} onClick={() => setSeq("t1c")} title="T1 with contrast (1)">T1 + contrast</button>
           {hasPre ? <button aria-pressed={seqNow === "t1n"} onClick={() => setSeq("t1n")} title="T1 before contrast (3). Bright here too means it is not enhancement.">T1 pre</button> : null}
@@ -536,9 +580,9 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
           {zoomedIn ? <ZoomOut size={14} aria-hidden /> : <ZoomIn size={14} aria-hidden />}{zoomedIn ? "Whole slice" : "Zoom to lesion"}
         </button>
         <button className="btn h-[30px] px-2.5 text-[12.5px]" aria-pressed={planes} onClick={() => setPlanes(!planes)} title="Axial, coronal and sagittal together (P)"><LayoutGrid size={14} aria-hidden />3 planes</button>
-        <button className="btn h-[30px] px-2.5 text-[12.5px]" aria-pressed={drag === "measure"} onClick={() => setDrag(drag === "measure" ? "window" : "measure")} title="On: right-drag on a scan measures a distance. Off: right-drag changes the window (M)"><Ruler size={14} aria-hidden />Measure</button>
+        <button className="btn h-[30px] px-2.5 text-[12.5px] max-lg:hidden" aria-pressed={drag === "measure"} onClick={() => setDrag(drag === "measure" ? "window" : "measure")} title="On: right-drag on a scan measures a distance. Off: right-drag changes the window (M)"><Ruler size={14} aria-hidden />Measure</button>
         <button className="btn h-[30px] px-2.5 text-[12.5px]" aria-pressed={reading} onClick={() => setReading(!reading)} title="The two scans take the whole height, on neutral grey (R)">{reading ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}{reading ? "Leave reading mode" : "Reading mode"}</button>
-        <button className="btn btn-quiet h-[30px] px-2 text-[12.5px]" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)"><Keyboard size={14} aria-hidden />Keys</button>
+        <button className="btn btn-quiet h-[30px] px-2 text-[12.5px] max-lg:hidden" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)"><Keyboard size={14} aria-hidden />Keys</button>
         <ul className="ml-auto hidden flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2 min-[1500px]:flex" aria-label="Outline colours">
           {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((ch) => <li key={ch} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: CHANGE[ch].hex }} />{CHANGE[ch].word}</li>)}
         </ul>
@@ -555,17 +599,25 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
           {well("current")}
         </div>
 
-        <aside className={`glass col-span-2 flex min-h-[360px] flex-col max-lg:order-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:min-h-0 ${reading ? "" : "lg:row-span-2"}`} aria-label="Lesion ledger">
-          <Ledger c={c} rows={rows} ctx={ctx} prior={pair.prior} current={pair.current} selected={selected} decisions={dec} outlines={myOutlines} asking={guide.kind === "decide" || guide.kind === "outline" ? { id: guide.row.id, what: guide.kind } : null} onSelect={select} onDecide={(id, d) => decide(id, d, "ledger")} onOutline={(id, o) => setOutline(id, o, "ledger")}
+        <aside className={`glass relative col-span-2 flex min-h-[360px] flex-col max-lg:order-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:min-h-0 ${reading ? "" : "lg:row-span-2"}`} aria-label="Lesion ledger">
+          <Ledger c={c} rows={rows} ctx={ctx} prior={pair.prior} current={pair.current} selected={selected} decisions={dec} outlines={myOutlines} checks={matchList} matchCalls={myMatches} onMatch={setMatch} asking={guide.kind === "decide" || guide.kind === "outline" ? { id: guide.row.id, what: guide.kind } : null} onSelect={select} onDecide={(id, d) => decide(id, d, "ledger")} onOutline={(id, o) => setOutline(id, o, "ledger")}
             after={lockCount || !readers.length ? null : (id) => readers.map((m) => ({ model: m.model, outlined: m.lesions.find((l) => l.lesion === `L${id}`)?.status === "both" }))}
             onShowModels={(id) => { for (const m of readers) setRing(m.key ?? "", true); show(id); }} onLookBack={earlier ? (id) => { setSelected(id); setLooking(id); } : undefined} />
+                {second && model ? <SecondReader trainer={`/trainer/${c.id}?scan=${currentTp}`} scan={currentTp} readers={readers} rows={rows} undecided={lockCount} rings={myRings} calls={myCalls} voxelMm={c.voxel_mm}
+            onRing={setRing}
+            onCall={(id, call) => setModelCalls((all) => { const mine = { ...(all[k] ?? {}) }; if (call) mine[id] = call; else delete mine[id]; return { ...all, [k]: mine }; })}
+            onShowLesion={(id) => { for (const m of readers) setRing(m.key ?? "", true); select(id); }}
+            onShowPlace={(vox, key) => { setRing(key, true); for (const ref of [priorRef, currentRef]) ref.current?.focus(vox, planes ? 1 : 2.2); }}
+            onClose={closeSecond} /> : null}
         </aside>
 
         {reading ? null : (
           // The strip under the images. The draft gets the wider share: its buttons need the room.
           <div className="col-span-2 grid min-h-0 gap-2 max-lg:contents lg:col-start-1 lg:row-start-2 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)]">
             <section className="glass relative min-h-[260px] overflow-hidden max-lg:order-3 max-lg:col-span-2 lg:min-h-0" aria-label="3D view">
-              <Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={selected} onSelect={select} slab={slab} distance={385} spin frames={frames} />
+              {scansUp
+                ? <Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={selected} onSelect={select} slab={slab} distance={385} spin frames={frames} />
+                : <div className="grid h-full min-h-[inherit] place-items-center text-[12.5px] text-ink-3">Building the 3D view</div>}
               <p className="pointer-events-none absolute left-3 top-2.5 text-[12.5px] text-ink-2"><span className="font-semibold text-ink">3D</span> current scan, true size</p>
               <p className="pointer-events-none absolute bottom-2.5 left-3 hidden text-[11.5px] text-ink-3 2xl:block">Drag to turn. Click a lesion to open it.</p>
             </section>
@@ -582,15 +634,14 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
       )}
       {lookRow && lookLb ? null : <NextStep variant="bar" {...guideProps} />}
       {help ? <Shortcuts onClose={() => setHelp(false)} /> : null}
-      {second && model ? <SecondReader trainer={`/trainer/${c.id}?scan=${currentTp}`} scan={currentTp} readers={readers} rows={rows} undecided={lockCount} rings={myRings} calls={myCalls} voxelMm={c.voxel_mm}
-        onRing={setRing}
-        onCall={(id, call) => setModelCalls((all) => { const mine = { ...(all[k] ?? {}) }; if (call) mine[id] = call; else delete mine[id]; return { ...all, [k]: mine }; })}
-        onShowLesion={(id) => { setSecond(false); for (const m of readers) setRing(m.key ?? "", true); select(id); }}
-        onShowPlace={(vox, key) => { setSecond(false); setRing(key, true); for (const ref of [priorRef, currentRef]) ref.current?.focus(vox, planes ? 1 : 2.2); }}
-        onClose={closeSecond} /> : null}
       {linking ? <LinkDialog caseId={c.id} prior={priorTp} current={currentTp} draft={text} rows={rows} onClose={closeLinking}
         onAccept={(a) => { setLinks((all) => ({ ...all, [k]: { ...myLinks, ...Object.fromEntries(a.links.map((l) => [l.lesion, l])) } })); setLinking(false); }} /> : null}
-      {exporting ? <ExportDialog c={c} standards={standards} prior={priorTp} current={currentTp} rows={rows} decisions={dec} outlines={myOutlines} lookbacks={lbs} draft={text} draftComplete={!openItems.length && Boolean(text.trim())}
+      {archiving ? (() => {
+        const good = accepted(rows, dec);
+        return <PacsPanel patient={c.id} tp={currentTp} undecided={lockCount} accepted={good.length} firstAccepted={good[0]?.label} onClose={closeArchive}
+          bundle={standards && good.length ? () => fhirBundle({ c, standards, prior: priorTp, current: currentTp, rows, decisions: dec, outlines: myOutlines, lookbacks: lbs, outlineSource: sourceLabel(expert("UCSD")), at: new Date().toISOString(), draft: !openItems.length && text.trim() ? text : null }) : null} />;
+      })() : null}
+      {exporting ? <ExportDialog c={c} standards={standards} prior={priorTp} current={currentTp} rows={rows} decisions={dec} outlines={myOutlines} matchCalls={myMatches} lookbacks={lbs} draft={text} draftComplete={!openItems.length && Boolean(text.trim())}
         outlineSource={sourceLabel(expert("UCSD"))} second={readers.length ? { models: readers, calls: myCalls } : null} study={myArm ? { arm: myArm } : null} reader={readerLabel} onReader={setReaderLabel} reading={readingNow} onClose={closeExport} /> : null}
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11.5px] text-ink-3">
         {lookRow && lookLb ? null : (
@@ -606,7 +657,7 @@ export function Workstation({ c, cases, ai, evidence, standards }: { c: Case; ca
       <ReportView c={c} prior={priorTp} current={currentTp} rows={rows} ctx={ctx} decisions={dec} outlines={myOutlines} lookbacks={lbs} text={text} illustrative={text === start && Boolean(start)}
         inserted={mine} links={myLinks} checks={checks} models={readers} calls={myCalls} reader={readerLabel} modelsShown={myArm === "shown"}
         map={<Brain3D meshUrl={`${base}/meshes.bin`} meshes={c.meshes} centre={c.centre_mm} lesions={lesions3d} selected={null} distance={360} spin />}
-        onOpen={openEvidence} onTrace={(id) => { setTraceId(id); setView("trace"); }} onBack={() => setView("read")} onModels={() => { setView("read"); setSecond(true); }} />
+        onOpen={openEvidence} onTrace={(id) => { setTraceId(id); setView("trace"); }} onBack={() => setView("read")} onModels={() => { setView("read"); openSecond(); }} />
     ) : null}
     {view === "trace" && traceId != null ? (
       <TraceView c={c} rows={rows} ctx={ctx} id={traceId} decisions={dec} outlines={myOutlines} lookbacks={lbs} made={made[k] ?? {}} text={text} inserted={mine} links={myLinks}

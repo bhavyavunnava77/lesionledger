@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { scanFile } from "@/lib/client/scans";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Billboard, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -22,6 +23,8 @@ type Props = {
   onSelect?: (id: number) => void;
   slab?: number | null; // z (mm) of the slice on screen
   spin?: boolean;
+  /** Shown in the view's place until its surfaces have arrived and the first frames are drawn. */
+  placeholder?: ReactNode;
   distance?: number; // camera distance in mm; larger for wide, short panes
   follow?: boolean; // turn to face the selected lesion (default) or keep spinning
   frames?: Frame3D[]; // every scan in turn, for the time-lapse
@@ -160,7 +163,7 @@ function Scene({ buf, meshes, centre, lesions, selected, onSelect, slab, spin, f
   );
 }
 
-export default function Brain3D({ meshUrl, distance = 320, frames, ...rest }: Props) {
+export default function Brain3D({ meshUrl, distance = 320, frames, placeholder, ...rest }: Props) {
   // Time-lapse: null is the live view; a number is the scan being shown.
   const [frame, setFrame] = useState<number | null>(null);
   const playing = frame != null;
@@ -175,16 +178,31 @@ export default function Brain3D({ meshUrl, distance = 320, frames, ...rest }: Pr
   const [got, setGot] = useState<{ url: string; buf: ArrayBuffer | null; failed: boolean } | null>(null);
   useEffect(() => {
     let dead = false;
-    fetch(meshUrl).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => { if (!dead) setGot({ url: meshUrl, buf: b, failed: false }); }).catch(() => { if (!dead) setGot({ url: meshUrl, buf: null, failed: true }); });
+    scanFile(meshUrl).then((local) => fetch(local)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => { if (!dead) setGot({ url: meshUrl, buf: b, failed: false }); }).catch(() => { if (!dead) setGot({ url: meshUrl, buf: null, failed: true }); });
     return () => { dead = true; };
   }, [meshUrl]);
   const mine = got?.url === meshUrl ? got : null;
+  // The brain turns only while it is on screen: scrolled away, it stops drawing, so a phone is
+  // not kept busy by a picture nobody is looking at.
+  const box = useRef<HTMLDivElement>(null);
+  const [onScreen, setOnScreen] = useState(true);
+  const [drawn, setDrawn] = useState(false);
+  const here = Boolean(mine?.buf);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { rootMargin: "120px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [here]);
   const buf = mine?.buf ?? null, failed = Boolean(mine?.failed);
   if (failed) return <div className="grid h-full place-items-center text-[12.5px] text-ink-3">The 3D model could not be loaded.</div>;
-  if (!buf) return <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div>;
+  if (!buf) return placeholder ? <div className="relative h-full w-full">{placeholder}</div> : <div className="grid h-full place-items-center text-[12.5px] text-ink-3">Building the 3D view</div>;
   return (
-    <div className="relative h-full w-full">
-      <Canvas camera={{ position: [-0.38 * distance, 0.29 * distance, 0.88 * distance], fov: 30, near: 10, far: 2000 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+    <div ref={box} className="relative h-full w-full">
+      {/* The stand-in picture stays until the live view has drawn its first frames. */}
+      {placeholder && !drawn ? placeholder : null}
+      <Canvas onCreated={() => window.setTimeout(() => setDrawn(true), 250)} frameloop={onScreen ? "always" : "never"} camera={{ position: [-0.38 * distance, 0.29 * distance, 0.88 * distance], fov: 30, near: 10, far: 2000 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
         <Scene buf={buf} {...rest} lesions={shown ? shown.lesions : rest.lesions} selected={shown ? null : rest.selected} slab={shown ? null : rest.slab} />
       </Canvas>
       {count > 1 ? (

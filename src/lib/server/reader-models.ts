@@ -35,10 +35,11 @@ export async function readerModels(): Promise<RawReaderModel[]> {
     const slug = slugOf(reader);
     const mine = versions.filter((v) => v.reader === reader);
     const v = mine[mine.length - 1];
-    const [report, gate, router] = await Promise.all([
+    const [report, gate, router, look] = await Promise.all([
       read<RawReaderModel["report"]>("results", "readers", slug, "mixture_report.json"),
       read<{ gates: RawReaderModel["gates"] }>("results", "readers", slug, "gate.json"),
       read<RawReaderModel["router"]>("retrain", "mixture", `router-${slug}.json`),
+      read<{ summary: NonNullable<RawReaderModel["secondLook"]> }>("results", "readers", slug, "second_look.json"),
     ]);
     const c = (cycle?.readers ?? []).find((r) => r.reader === reader) ?? null;
     out.push({
@@ -47,6 +48,7 @@ export async function readerModels(): Promise<RawReaderModel[]> {
       report, gates: gate?.gates ?? null, router: router ? { experts: router.experts, weights: router.weights } : null,
       cycle: c ? { scans: c.scans, patients: c.patients, test_scans: c.test_scans, reading_time: c.reading_time, due: c.due } : null,
       cadence: cycle?.cadence ?? null,
+      secondLook: look?.summary ?? null,
     });
   }
   return out;

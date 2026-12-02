@@ -63,16 +63,24 @@ export function sentences(draft: string): Sentence[] {
 
 /** A sentence that denies new lesions ("no new", "without additional"). */
 export const NEG = /\b(no|without|absence of|negative for)\b[^.;]{0,40}\b(new|additional)\b/i;
-const NEW = /\b(new|newly|additional|interval development)\b/i;
+// "Recurrent" and "reappeared" are how a lesion that came back is reported; they count as a mention of it.
+const NEW = /\b(new|newly|additional|interval development|recurrent|recurrence|recurred|reappear(ed|ance|s)?)\b/i;
 const NEG_GROW = /\b(no|without)\b[^.;]{0,40}\b(increase|enlarg|growth|progress)/i;
 const GROW = /\b(increas|enlarg|larger|grow|progress)/i;
 
-export function claims(draft: string) {
+/**
+ * What a draft says. A general mention ("new lesions are present") is read only from sentences
+ * that are about no particular lesion: a sentence that names a lesion (L19), or one the reader
+ * accepted as describing a lesion (`about`), speaks for that lesion and for no other. Without
+ * this, a sentence about one new lesion would silence the check for a second one left out.
+ */
+export function claims(draft: string, about: string[] = []) {
   const ss = sentences(draft);
+  const general = ss.filter((s) => !s.lesions.length && !about.some((a) => a.includes(s.text) || s.text.includes(a)));
   return {
     deniesNew: ss.some((s) => NEG.test(s.text)),
-    mentionsNew: ss.some((s) => NEW.test(s.text) && !NEG.test(s.text)),
-    mentionsGrowth: ss.some((s) => GROW.test(s.text) && !NEG_GROW.test(s.text)),
+    mentionsNew: general.some((s) => NEW.test(s.text) && !NEG.test(s.text)),
+    mentionsGrowth: general.some((s) => GROW.test(s.text) && !NEG_GROW.test(s.text)),
     named: new Set(ss.flatMap((s) => s.lesions)),
   };
 }
@@ -83,7 +91,7 @@ export type Check = { row: Row; coverage: Coverage; decision: Decision | null; l
 export type AcceptedLink = { sentence: string; issues: string[] };
 
 export function check(draft: string, rows: Row[], decisions: Record<number, Decision>, links: Record<number, AcceptedLink> = {}): Check[] {
-  const c = claims(draft);
+  const c = claims(draft, Object.values(links).map((l) => l.sentence).filter((x) => x && draft.includes(x)));
   return rows.filter((r) => r.needsAccount).map((row) => {
     const decision = decisions[row.id] ?? null;
     if (decision === "same_as_prior" || decision === "not_a_lesion") return { row, decision, coverage: "set_aside" as const };

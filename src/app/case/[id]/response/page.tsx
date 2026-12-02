@@ -31,10 +31,12 @@ export default async function ResponsePage({ params }: { params: Promise<{ id: s
 
   // Sum-of-diameters chart.
   const W = 380, H = 200, L = 34, R = 30, T = 28, B = 30;
-  const max = Math.max(...r.scans.map((s) => s.sum), 1) * 1.12;
+  // One like-for-like line: the targets still evaluable on the last scan, on every scan.
+  const max = Math.max(...r.series, 1) * 1.12;
+  const cut = r.targets.filter((x) => !r.evaluable.includes(x));
   const x = (i: number) => L + (i * (W - L - R)) / Math.max(c.scans.length - 1, 1);
   const y = (v: number) => T + (1 - v / max) * (H - T - B);
-  const line70 = r.scans[0].sum * (1 - RANO.responsePct / 100);
+  const line70 = r.series[0] * (1 - RANO.responsePct / 100);
 
   // Lifelines chart.
   const RH = 22, LW = 760, LL = 64, LR = 24, LT = 30;
@@ -45,7 +47,7 @@ export default async function ResponsePage({ params }: { params: Promise<{ id: s
   return (
     <main className="mx-auto grid max-w-[1240px] gap-5 px-4 py-4 lg:px-8">
       <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
-        <Link href="/cases" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, home"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <span className="tnum text-[13.5px] font-semibold">{c.id}</span>
         <CaseNav id={c.id} at="/response" />
       </header>
@@ -65,7 +67,7 @@ export default async function ResponsePage({ params }: { params: Promise<{ id: s
               <p className="text-[12.5px] text-ink-3">Scan {s.index + 1}{meta.months_from_first != null && s.index ? `, month ${meta.months_from_first}` : ""}{meta.field_strength_t ? `, ${meta.field_strength_t} T` : ""}</p>
               <p><span className={`inline-block rounded-lg px-2 py-0.5 text-[14px] font-semibold ring-1 ${TONE[s.call]}`}>{CALL_WORDS[s.call]}</span></p>
               <p className="tnum text-[13.5px] text-ink-2">
-                {r.targets.length ? <>Targets sum to <span className="font-semibold text-ink">{s.sum} mm</span>{s.vsFirstPct != null ? ` (${s.vsFirstPct > 0 ? "+" : ""}${s.vsFirstPct}% from scan 1)` : ""}</> : "No lesion of 10 mm or more at the first scan"}
+                {r.targets.length ? <>Targets sum to <span className="font-semibold text-ink">{s.sum} mm</span>{s.vsFirstPct != null ? <span className="whitespace-nowrap"> ({s.vsFirstPct > 0 ? "+" : ""}{s.vsFirstPct}% from scan 1)</span> : null}</> : "No lesion of 10 mm or more at the first scan"}
               </p>
               {s.reasons.length ? <ul className="list-disc pl-4 text-[12.5px] leading-snug text-ink-2">{s.reasons.map((t) => <li key={t}>{t}</li>)}</ul> : null}
               {s.fresh.length ? <p className="text-[12.5px] text-new">First annotated here: {s.fresh.map((f) => `L${f}`).join(", ")}</p> : null}
@@ -81,26 +83,28 @@ export default async function ResponsePage({ params }: { params: Promise<{ id: s
         <section className="glass px-4 py-3.5" aria-label="Sum of target diameters">
           <h2 className="text-[16px] font-semibold">Sum of target diameters</h2>
           <p className="mt-0.5 text-[13px] text-ink-2">
-            {r.targets.length ? <>Targets, chosen at scan 1: {r.targets.map((t) => `L${t.id} (${fmtMm(t.d[0]!)})`).join(", ")}.</> : "Nothing measured 10 mm or more at scan 1, so there is no sum to follow."}
+            {r.targets.length ? <>Targets, chosen at scan 1: {r.targets.map((t) => `L${t.id} (${fmtMm(t.d[0]!)}${cut.includes(t) ? ", resected" : ""})`).join(", ")}.{cut.length ? ` The line follows the ${r.evaluable.length} not resected: a sum that falls because a lesion was cut out is not a response.` : ""}</> : "Nothing measured 10 mm or more at scan 1, so there is no sum to follow."}
           </p>
           {r.targets.length ? (
-            <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Sum of target diameters on each scan: ${r.scans.map((s) => `${s.sum} mm`).join(", ")}`}>
+            <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Sum of target diameters on each scan: ${r.series.map((v) => `${v} mm`).join(", ")}`}>
               <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="rgb(190 208 255 / 0.25)" />
               <line x1={L} x2={W - R} y1={y(line70)} y2={y(line70)} stroke="#37c6c0" strokeDasharray="4 4" strokeWidth="1" opacity="0.7" />
               <text x={W - R} y={y(line70) - 5} textAnchor="end" fontSize="11" fill="#a5aec4">30% below scan 1</text>
-              <path d={r.scans.map((s, i) => `${i ? "L" : "M"}${x(i)} ${y(s.sum)}`).join("")} fill="none" stroke="#a9c8ff" strokeWidth="2" />
+              <path d={r.series.map((v, i) => `${i ? "L" : "M"}${x(i)} ${y(v)}`).join("")} fill="none" stroke="#a9c8ff" strokeWidth="2" />
               {r.scans.map((s, i) => (
                 <g key={i}>
-                  <circle cx={x(i)} cy={y(s.sum)} r="4.5" fill="#04060b" stroke="#a9c8ff" strokeWidth="2" />
-                  <text x={x(i)} y={y(s.sum) - 10} textAnchor="middle" fontSize="12" fontWeight="600" fill="#e9edf6">{s.sum} mm</text>
+                  <circle cx={x(i)} cy={y(r.series[i])} r="4.5" fill="#04060b" stroke="#a9c8ff" strokeWidth="2" />
+                  <text x={x(i)} y={y(r.series[i]) - 10} textAnchor="middle" fontSize="12" fontWeight="600" fill="#e9edf6">{r.series[i]} mm</text>
                   <text x={x(i)} y={H - 8} textAnchor="middle" fontSize="11.5" fill="#a5aec4">Scan {i + 1}</text>
                 </g>
               ))}
             </svg>
           ) : null}
-          <p className="mt-2 text-[12px] leading-snug text-ink-3">
-            Rules used: targets are up to {RANO.maxTargets} lesions of at least {RANO.measurableMm} mm at scan 1. Partial response at {RANO.responsePct}% below scan 1. Progression at {RANO.progressionPct}% above the smallest sum with one target up by {RANO.progressionAbsMm} mm or more, or a lesion of {RANO.equivocalMm} mm or more annotated for the first time. A first-time lesion under {RANO.equivocalMm} mm is equivocal until a later scan confirms it. A lesion that is not annotated counts as 0 mm. Enlargement after radiosurgery can be treatment effect. Each call describes that scan alone; an earlier progression is not carried forward.
-          </p>
+          <p className="mt-2 text-[12.5px] leading-snug text-ink-2">Each call describes that scan alone: an earlier progression is not carried forward. Enlargement after radiosurgery can be treatment effect.</p>
+          <details className="mt-2 text-[12px] leading-snug text-ink-3">
+            <summary className="cursor-pointer list-none text-ink-2 hover:text-ink"><span aria-hidden>› </span>The rules behind each call</summary>
+            <p className="mt-1.5 max-w-[100ch]">Targets are up to {RANO.maxTargets} lesions of at least {RANO.measurableMm} mm at scan 1. Partial response at {RANO.responsePct}% below scan 1. Progression at {RANO.progressionPct}% above the smallest sum with one target up by {RANO.progressionAbsMm} mm or more, or a lesion of {RANO.equivocalMm} mm or more annotated for the first time. A first-time lesion under {RANO.equivocalMm} mm is equivocal until a later scan confirms it. A target that is not annotated counts as 0 mm, unless a resection cavity sits where it was: a resected target is left out of the sum from then on, on every scan it is compared with.</p>
+          </details>
         </section>
 
         <section className="glass overflow-hidden px-4 py-3.5" aria-label="Every lesion across every scan">

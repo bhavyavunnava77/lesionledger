@@ -4,6 +4,7 @@ import type { Row } from "./ledger";
 import type { Lookback } from "./lookback";
 import { SOP, scanOf, trackingUid, type Standards } from "./standards";
 import { TIME_RULE, type Reading } from "./timing";
+import { matchChecks, matchRecord, type MatchCall } from "./matches";
 
 // What leaves the workstation. Two files, both built only from what is on the screen:
 //
@@ -15,6 +16,7 @@ import { TIME_RULE, type Reading } from "./timing";
 //
 // Nothing is marked final. The reader is not signed in and the report is not signed.
 
+// The version in package.json, as major.minor (tests/unit/exports.test.ts holds the two together).
 export const APP = { name: "LesionLedger", version: "0.3" };
 
 const SCT = "http://snomed.info/sct";
@@ -161,6 +163,8 @@ export function reviewRecord(x: Omit<ExportInput, "draft" | "uuid"> & {
   second?: { models: ModelScan[]; calls: Record<string, ModelCall> } | null;
   /** The study arm this read was made in (study.ts), when it was a study read. */
   study?: { arm: "hidden" | "shown" } | null;
+  /** The reader's answers on the matches the ledger asked them to check (matches.ts), by lesion. */
+  matchCalls?: Record<number, MatchCall>;
 }) {
   const readers = (x.second?.models ?? []).map((m) => ({
     model: m.model, version: m.version, ran_at: m.ran_at,
@@ -213,6 +217,12 @@ export function reviewRecord(x: Omit<ExportInput, "draft" | "uuid"> & {
     reading_time: x.reading ? { active_seconds: x.reading.seconds, rule: TIME_RULE } : null,
     counts: { agree: items.filter((i) => i.agreement === "agree").length, disagree: items.filter((i) => i.agreement === "disagree").length, unsure: items.filter((i) => i.agreement === "unsure").length },
     items,
+    /**
+     * Lesion matches the ledger asked the reader to check: splits, merges, matches joined without
+     * a shared voxel, and lesions close to another lesion's earlier outline. The answer is the
+     * reader's; the ledger's lines stay as the matching rule drew them.
+     */
+    match_checks: matchRecord(matchChecks(x.c, x.prior, x.current), x.matchCalls ?? {}),
     note: "A record of one reader's decisions. It does not change any model; retraining on it is a separate, supervised step.",
   };
 }

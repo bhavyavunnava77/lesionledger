@@ -39,4 +39,14 @@ describe("results by arm", () => {
     expect(r.arms.find((a) => a.arm === "shown")).toMatchObject({ reads: 2, findings: 2, secondsPerFinding: 40, small: 2, smallCalledNew: 1, timing: { confirmed: 1, limited: 1 }, outline: { accepted: 2 } });
     expect(r.arms.find((a) => a.arm === "hidden")).toMatchObject({ reads: 1, findings: 1, secondsPerFinding: 70, small: 1, smallCalledNew: 0, outline: { edited: 1 } });
   });
+  it("measures agreement with the outline, and classification against the expert reference with open calls left out", () => {
+    const item = (decision: string | null, call: string) => ({ flagged: true, decision, outline_call: { call }, diameter_mm: 8 });
+    const r = byArm([
+      // confirmed: the reader says what the expert record shows. Not new, and visible in retrospect: a different classification.
+      rec("hidden", [item("confirmed", "accepted"), item("same_as_prior", "accepted"), item("seen_before", "edited"), item("limited", "accepted"), item("uncertain", "rejected"), item(null, "accepted")]),
+      rec("shown", [item("confirmed", "accepted"), item("confirmed", "accepted")]),
+    ]);
+    expect(r.arms.find((a) => a.arm === "hidden")).toMatchObject({ findings: 6, outlineAgreed: 4, classified: 3, matched: 1, open: 3 });
+    expect(r.arms.find((a) => a.arm === "shown")).toMatchObject({ findings: 2, outlineAgreed: 2, classified: 2, matched: 2, open: 0 });
+  });
 });

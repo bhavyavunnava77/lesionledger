@@ -25,8 +25,11 @@ export const caseIndex = async () => (await json<CaseIndex>("index.json")) ?? { 
  * run only when its record is on disk for that scan (scripts/model_slot.py writes it).
  */
 export async function followUpCase(id: string): Promise<Case | null> {
-  const c = await json<Case>("ucsd", id, "case.json");
-  if (!c) return null;
+  const built = await json<Case>("ucsd", id, "case.json");
+  if (!built) return null;
+  // Matches a reader should check (scripts/match_quality.py); absent until that script has run.
+  const quality = await json<{ pairs?: Case["matches"] }>("ucsd", id, "matches.json");
+  const c: Case = quality?.pairs ? { ...built, matches: quality.pairs } : built;
   const models: Record<string, ModelScan> = {};
   for (const s of c.scans) {
     const m = await json<ModelScan>("ucsd", id, `${s.tp}_model.json`);
@@ -54,6 +57,36 @@ export async function slideSize(id: string): Promise<{ width: number; height: nu
   try {
     const [w, h] = await Promise.all(["slide_w.txt", "slide_h.txt"].map((f) => readFile(path.join(/*turbopackIgnore: true*/ WEBDATA, "yale", id, f), "utf8")));
     return { width: Number(w), height: Number(h) };
+  } catch {
+    return null;
+  }
+}
+
+/** The record of the FHIR findings read back by two toolkits (scripts/read_fhir.py writes docs/fhir_readback.json). */
+export type FhirReadback = {
+  checked_at: string; ok: boolean;
+  bundle_alone: { reader: string; findings: { lesion: string; patient: string }[]; problems: string[] };
+  against_the_dicom_record: { findings: Record<string, unknown>[]; problems: string[] };
+  from_the_server?: { software: { name: string | null; version: string | null }; findings: Record<string, unknown>[]; problems: string[] };
+};
+export async function fhirReadback(patient: string): Promise<FhirReadback | null> {
+  try {
+    const r = JSON.parse(await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "docs", "fhir_readback.json"), "utf8")) as FhirReadback;
+    return r.bundle_alone.findings.some((f) => f.patient === patient) ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The record of one scan's round trip through an imaging archive (scripts/pacs_roundtrip.mjs writes docs/pacs_roundtrip.json). */
+export type ArchiveRoundTrip = {
+  archive: string; patient: string; scan: number; ran_at: string; verified: boolean; stored_in_this_run: boolean;
+  steps: { step: string; ok: boolean; detail: string; retrieved?: number; identical?: number; expected?: number; lesions?: number; checks?: { name: string; ok: boolean; detail: string }[] }[];
+};
+export async function archiveRoundTrip(): Promise<ArchiveRoundTrip | null> {
+  try {
+    const r = JSON.parse(await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "docs", "pacs_roundtrip.json"), "utf8")) as ArchiveRoundTrip;
+    return Array.isArray(r.steps) && typeof r.verified === "boolean" ? r : null;
   } catch {
     return null;
   }

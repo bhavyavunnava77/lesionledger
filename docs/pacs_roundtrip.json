@@ -1,0 +1,167 @@
+{
+ "what": "One scan's round trip through an imaging archive over DICOMweb, as the app's server saw it (scripts/pacs_roundtrip.mjs). Every status is the archive's own answer.",
+ "archive": "hackathon.siim.org",
+ "patient": "BMETS0105",
+ "scan": 2,
+ "ran_at": "2026-12-02T05:01:58.129Z",
+ "stored_in_this_run": false,
+ "verified": true,
+ "steps": [
+  {
+   "step": "status",
+   "archive": "hackathon.siim.org",
+   "ok": true,
+   "detail": "The archive answered the query.",
+   "calls": [
+    {
+     "service": "QIDO-RS",
+     "request": "GET /studies?limit=1",
+     "status": 200,
+     "ms": 190,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "step": "look",
+   "ok": true,
+   "detail": "1 study for BMETS0105 on the archive.",
+   "studyUid": "1.2.826.0.1.3680043.8.498.12047394300416232241076389112289799610",
+   "studies": [
+    {
+     "uid": "1.2.826.0.1.3680043.8.498.12047394300416232241076389112289799610",
+     "modalities": [
+      "MR",
+      "SEG",
+      "SR"
+     ],
+     "series": 3,
+     "instances": 221,
+     "isThisScan": true
+    }
+   ],
+   "series": [
+    {
+     "uid": "1.2.826.0.1.3680043.8.498.74308525762986556348959775312879870867",
+     "modality": "SEG",
+     "instances": 1,
+     "what": "outlines"
+    },
+    {
+     "uid": "1.2.826.0.1.3680043.8.498.60310972354963219815063487649412651827",
+     "modality": "MR",
+     "instances": 219,
+     "what": "source images"
+    },
+    {
+     "uid": "1.2.826.0.1.3680043.8.498.81528949305239162600542305458748032333",
+     "modality": "SR",
+     "instances": 1,
+     "what": "measurement report"
+    }
+   ],
+   "source": true,
+   "outlines": true,
+   "report": true,
+   "expectedImages": 219,
+   "calls": [
+    {
+     "service": "QIDO-RS",
+     "request": "GET /studies?PatientID=BMETS0105&includefield=00080061&includefield=00081030",
+     "status": 200,
+     "ms": 33,
+     "note": ""
+    },
+    {
+     "service": "QIDO-RS",
+     "request": "GET /studies/…89799610/series",
+     "status": 200,
+     "ms": 177,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "step": "retrieve",
+   "ok": true,
+   "detail": "219 of 219 images retrieved; 219 byte-identical to the source files.",
+   "retrieved": 219,
+   "expected": 219,
+   "identical": 219,
+   "calls": [
+    {
+     "service": "WADO-RS",
+     "request": "GET /studies/…89799610/series/…12651827",
+     "status": 200,
+     "ms": 15133,
+     "note": "219 files, 9,933,431 bytes"
+    }
+   ]
+  },
+  {
+   "step": "verify",
+   "ok": true,
+   "detail": "Round trip verified: what the archive returns is what was sent, and it points at images the archive holds.",
+   "lesions": 5,
+   "checks": [
+    {
+     "name": "Identifiers",
+     "ok": true,
+     "detail": "Study …89799610; outlines series …79870867 instance …81435183 (SEG); report series …48032333 instance …05421815 (SR)."
+    },
+    {
+     "name": "Source images referenced",
+     "ok": true,
+     "detail": "The outlines name 219 source images in series …12651827; 219 of them are on the archive (219 images in that series)."
+    },
+    {
+     "name": "Segmentation data",
+     "ok": true,
+     "detail": "Retrieved 163,480 bytes, byte-identical to the file that was sent; 5 segments in 34 frames (5 expected)."
+    },
+    {
+     "name": "Report content",
+     "ok": true,
+     "detail": "5 of 5 lesions carry the same tracking identifier, long axis, segment and source series as the ledger; the report names the outlines as its evidence; its bytes are identical to the file that was sent."
+    }
+   ],
+   "calls": [
+    {
+     "service": "QIDO-RS",
+     "request": "GET /studies/…89799610/series/…12651827/instances?includefield=00080018",
+     "status": 200,
+     "ms": 211,
+     "note": ""
+    },
+    {
+     "service": "WADO-RS",
+     "request": "GET /studies/…89799610/series/…79870867/instances/…81435183/metadata",
+     "status": 200,
+     "ms": 48,
+     "note": ""
+    },
+    {
+     "service": "WADO-RS",
+     "request": "GET /studies/…89799610/series/…48032333/instances/…05421815/metadata",
+     "status": 200,
+     "ms": 41,
+     "note": ""
+    },
+    {
+     "service": "WADO-RS",
+     "request": "GET /studies/…89799610/series/…79870867/instances/…81435183",
+     "status": 200,
+     "ms": 246,
+     "note": "1 file, 163,710 bytes"
+    },
+    {
+     "service": "WADO-RS",
+     "request": "GET /studies/…89799610/series/…48032333/instances/…05421815",
+     "status": 200,
+     "ms": 204,
+     "note": "1 file, 16,199 bytes"
+    }
+   ]
+  }
+ ]
+}

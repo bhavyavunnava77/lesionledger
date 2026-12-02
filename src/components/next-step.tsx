@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, CornerDownRight, FileOutput, ScanEye, ZoomIn } from "lucide-react";
+import { ArrowRight, Check, CornerDownRight, FileOutput, ScanEye, ZoomIn, Send } from "lucide-react";
 import { fmtMm, type Row } from "@/lib/domain/ledger";
 import type { Decision, OutlineCall } from "@/lib/domain/draft";
 import { STEPS, stepNumber, type NextStep as Step } from "@/lib/domain/next-step";
@@ -17,9 +17,9 @@ const what = (r: Row) => {
   return `${CHANGE[r.change].word.toLowerCase()}, ${size}, ${e.side === "midline" ? "midline" : e.side}`;
 };
 
-export function NextStep({ step, variant, models, onShow, onOutline, onDecide, onAdd, onModels, onExport }: {
+export function NextStep({ step, variant, models, onShow, onOutline, onDecide, onAdd, onModels, onExport, onPacs }: {
   step: Step; variant: "panel" | "bar"; models: number;
-  onShow: (id: number) => void; onOutline: (id: number, o: OutlineCall) => void; onDecide: (id: number, d: Decision) => void; onAdd: () => void; onModels: () => void; onExport: () => void;
+  onShow: (id: number) => void; onOutline: (id: number, o: OutlineCall) => void; onDecide: (id: number, d: Decision) => void; onAdd: () => void; onModels: () => void; onExport: () => void; onPacs?: () => void;
 }) {
   const n = stepNumber(step);
   const bar = variant === "bar";
@@ -67,13 +67,17 @@ export function NextStep({ step, variant, models, onShow, onOutline, onDecide, o
     actions = (
       <>
         {models ? <button className="btn btn-primary h-9 px-3 text-[13px]" onClick={onModels}><ScanEye size={15} aria-hidden />See what the models outlined</button> : null}
-        <button className={`btn h-9 px-3 text-[13px] ${models ? "" : "btn-primary"}`} onClick={onExport}><FileOutput size={15} aria-hidden />Export the read</button>
+        {/* Two ways out of the read, side by side so the draft above keeps its room. */}
+        <span className="flex gap-1.5">
+          <button className={`btn h-9 flex-1 whitespace-nowrap px-2.5 text-[13px] ${models ? "" : "btn-primary"}`} onClick={onExport}><FileOutput size={15} aria-hidden />Export the read</button>
+          {onPacs ? <button className="btn h-9 flex-1 whitespace-nowrap px-2.5 text-[13px]" onClick={onPacs}><Send size={15} aria-hidden />Send to PACS</button> : null}
+        </span>
       </>
     );
   }
 
   const stepper = (
-    <ol className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11.5px]" aria-label={`Step ${n} of ${STEPS.length}: ${STEPS[n - 1]}`}>
+    <ol className="flex items-center gap-x-1 whitespace-nowrap text-[11.5px]" aria-label={`Step ${n} of ${STEPS.length}: ${STEPS[n - 1]}`}>
       {STEPS.map((s, i) => {
         const at = i + 1, done = at < n || (step.kind === "done" && at < STEPS.length), now = at === n;
         return (

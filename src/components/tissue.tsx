@@ -36,7 +36,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1760px] flex-col gap-2.5 p-2.5 lg:h-dvh">
       <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
-        <Link href="/cases" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, home"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
           Resection
           <select value={c.id} onChange={(e) => router.push(`/tissue/${e.target.value}`)} className="h-8 rounded-lg bg-black/40 px-2 text-[13px] text-ink ring-1 ring-edge">
@@ -48,7 +48,7 @@ export function Tissue({ c, cases, slide }: { c: TissueCase; cases: CaseIndex["y
       </header>
 
       <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_330px] lg:grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="well relative min-h-[260px]">
+        <div className="well relative min-h-[260px] max-lg:h-[260px]">
           <ScanView ref={scan} image={`${base}/t1c.nii.gz`} labels={`${base}/lesions.nii.gz`} edges={`${base}/edges.nii.gz`} window={c.window_t1c} lut={lut} overlay="outline" onReady={() => scan.current?.focus([c.lesion.centroid_vox[0], c.lesion.centroid_vox[1], c.lesion.axial_slice], 1)} />
           <p className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[12px] backdrop-blur"><span className="font-semibold">MRI before surgery</span> <span className="text-ink-2">T1 with contrast{c.field_strength_t ? `, ${c.field_strength_t} T` : ""}</span></p>
           <SourceTag source={expert("Yale")} onDark className="pointer-events-none absolute bottom-2.5 left-2.5" />

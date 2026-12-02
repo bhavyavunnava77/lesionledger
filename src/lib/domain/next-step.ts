@@ -21,7 +21,9 @@ export type NextStep =
   /** Nothing is waiting. `hadChanges` is false when no lesion was new or larger at all. */
   | { kind: "done"; hadChanges: boolean };
 
-export const STEPS = ["Look", "Outline", "When it appeared", "Add to draft", "Compare"] as const;
+// One word each, so the five always fit on one line under the draft: look at the lesion, judge
+// today's outline, say when it appeared, put the sentence in the draft, then see the models.
+export const STEPS = ["Look", "Outline", "When", "Draft", "Models"] as const;
 export const stepNumber = (s: NextStep) => (s.kind === "look" ? 1 : s.kind === "outline" ? 2 : s.kind === "decide" ? 3 : s.kind === "add" ? 4 : 5);
 
 export function nextStep(checks: Check[], selected: number | null, ready: { row: Row; sentence: string }[], outlines: Record<number, { call: OutlineCall }> = {}): NextStep {

@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { scanFile } from "@/lib/client/scans";
 import type { Niivue } from "@niivue/niivue";
 import type { Vec3 } from "@/lib/domain/types";
 
@@ -40,15 +41,20 @@ type Props = {
   onLocation?: (vox: Vec3) => void; // the crosshair's voxel, whenever it moves
   onWindow?: (lo: number, hi: number) => void; // the display window, whenever it changes
   className?: string;
+  /** A small picture of the slice the viewer will open on, shown while the scan itself is still
+   *  arriving. `w` and `h` are its width as a fraction of the pane's width and height when the slice
+   *  fills each; the smaller of the two is the size the viewer will draw the slice at. */
+  preview?: { src: string; w: number; h: number } | null;
 };
 
 const still = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", alt = null, rings, showAlt = false, drag = "window", onReady, onSlice, onLocation, onWindow, className }, ref) {
+export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image, labels, edges, window: win, lut, overlay, view = "axial", alt = null, rings, showAlt = false, drag = "window", onReady, onSlice, onLocation, onWindow, className, preview = null }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const nvRef = useRef<Niivue | null>(null);
   const modes = useRef<{ contrast: number; measurement: number; axial: number; multi: number } | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [received, setReceived] = useState(0); // fraction of the image file that has arrived
   const [mmPerPx, setMmPerPx] = useState<number | null>(null);
   const measuring = useRef(0);
   const loaded = useRef("");
@@ -155,6 +161,7 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
       if (!nv || loaded.current === key) return;
       loaded.current = key;
       setState("loading");
+      setReceived(0);
       try {
         const keep = nv.volumes.length ? [...nv.scene.crosshairPos] : null;
         const list: Parameters<Niivue["loadVolumes"]>[0] = [
@@ -166,7 +173,14 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         const mine = latest.current.rings ?? [];
         for (const r of mine) { at.rings.push(list.length); list.push({ url: r.url, opacity: 0 }); }
         if (alt) { at.alt = list.length; list.push({ url: alt.image, colormap: "gray", cal_min: alt.window[0], cal_max: alt.window[1], trustCalMinMax: true, opacity: 0 }); }
-        await nv.loadVolumes(list);
+        // Each file is fetched once for the whole page (lib/client/scans) and read from memory here;
+        // the viewer tells the kind of file from its name.
+        const local = await Promise.all(list.map(async (v, i) => {
+          const url = String(v.url);
+          return { ...v, name: url.split("/").pop() ?? "", url: await scanFile(url, i === 0 ? (f) => { if (!dead && loaded.current === key) setReceived(f); } : undefined) };
+        }));
+        if (dead || loaded.current !== key) return;
+        await nv.loadVolumes(local);
         if (dead || loaded.current !== key) return;
         nv.volumes[0].cal_min = win[0];
         nv.volumes[0].cal_max = win[1];
@@ -207,6 +221,9 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         loadingText: "",
         isResizeCanvas: true,
         isOrientationTextVisible: false, // drawn below in HTML, larger and on all four sides
+        // A phone's screen has three device pixels to a point; two are enough for an image this
+        // size and take less than half the graphics memory.
+        forceDevicePixelRatio: window.matchMedia("(pointer: coarse) and (max-width: 1023px)").matches ? Math.min(2, window.devicePixelRatio || 1) : 0,
       });
       await nv.attachToCanvas(canvas.current);
       nv.onLocationChange = (data: unknown) => {
@@ -249,8 +266,16 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
   const axial = view === "axial";
 
   return (
-    <div className={`relative h-full w-full ${className ?? ""}`}>
+    <div className={`relative h-full w-full ${preview ? "[container-type:size]" : ""} ${className ?? ""}`}>
       <canvas ref={canvas} className="block h-full w-full" aria-label="MRI viewer" />
+      {/* While the scan is on its way: a picture of the same slice, at the size and place the
+          viewer will draw it. A few kilobytes, so it is there almost at once on a slow connection. */}
+      {state === "loading" && preview ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img data-preview alt="" src={preview.src} decoding="async" draggable={false}
+          className="pointer-events-none absolute left-1/2 top-1/2 aspect-square max-w-none -translate-x-1/2 -translate-y-1/2 select-none"
+          style={{ width: `min(${(100 * preview.w).toFixed(2)}cqw, ${(100 * preview.h).toFixed(2)}cqh)` }} />
+      ) : null}
       {state === "ready" && axial ? (
         // Orientation, as on a workstation: the patient's right is on the viewer's left.
         <div aria-hidden className="pointer-events-none absolute inset-0 text-[11.5px] font-semibold leading-none text-white/75 [&>span]:rounded [&>span]:bg-black/55 [&>span]:px-1 [&>span]:py-0.5">
@@ -267,8 +292,10 @@ export const ScanView = forwardRef<ScanHandle, Props>(function ScanView({ image,
         </div>
       ) : null}
       {state !== "ready" ? (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center text-[12.5px] text-ink-3">
-          {state === "loading" ? "Loading scan" : "This scan could not be loaded. Check that webdata/ has been built."}
+        <div className={`pointer-events-none absolute inset-0 grid text-[12.5px] text-ink-3 ${state === "loading" && preview ? "items-end justify-items-center pb-10" : "place-items-center"}`}>
+          <span className={state === "loading" && preview ? "rounded-md bg-black/65 px-2 py-0.5 text-ink-2" : undefined}>
+            {state === "loading" ? `Loading scan${received > 0.02 && received < 1 ? ` ${Math.round(received * 100)}%` : ""}` : "This scan could not be loaded. Check that webdata/ has been built."}
+          </span>
         </div>
       ) : null}
     </div>

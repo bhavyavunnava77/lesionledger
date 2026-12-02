@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { compare } from "@/lib/domain/ledger";
-import { accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
+import { APP, accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
 import { caseResponse, respond } from "@/lib/domain/response";
 import type { Standards } from "@/lib/domain/standards";
 import type { Case, ScanEntry, ScanMeta } from "@/lib/domain/types";
@@ -166,6 +166,27 @@ describe("the imaging part of RANO-BM", () => {
     expect(respond([line(1, 20, null)], 2).scans[1].call).toBe("complete");
     expect(respond([line(1, 20, null), line(2, 5, 5)], 2).scans[1].call).toBe("partial");
   });
+
+  it("a resected target is left out of the sums: surgery is not a response", () => {
+    // Two targets of 30 and 20 mm. The 30 mm one is cut out before scan 2; the other is unchanged.
+    const cut = { id: 1, d: [30, null, null], resected: [false, true, true] };
+    const kept = { id: 2, d: [20, 20, 13] };
+    const r = respond([cut, kept], 3);
+    // Counted as 0 mm it would read "down 60%, partial response". Like for like it is stable.
+    expect(r.scans[1]).toMatchObject({ call: "stable", sum: 20, firstSum: 20, vsFirstPct: 0, resected: [1] });
+    expect(r.scans[1].reasons.join(" ")).toContain("L1 resected: left out of the sum from here on. The remaining targets summed to 20 mm on scan 1");
+    expect(r.scans[2].reasons.join(" ")).not.toContain("resected"); // said once, where the cavity first shows
+    // A real response of the remaining target still counts, against its own first size.
+    expect(r.scans[2]).toMatchObject({ call: "partial", sum: 13, firstSum: 20, vsFirstPct: -35 });
+    expect(r.evaluable.map((t) => t.id)).toEqual([2]);
+    expect(r.series).toEqual([20, 20, 13]);
+    // The first scan still lists every target chosen there.
+    expect(r.scans[0]).toMatchObject({ sum: 50, resected: [] });
+    // A target that merely stops being annotated (no cavity) still counts as 0 mm.
+    expect(respond([{ id: 1, d: [30, null] }, kept], 2).scans[1]).toMatchObject({ call: "partial", sum: 20, firstSum: 50 });
+    // Every target resected: nothing left to measure.
+    expect(respond([cut], 2).scans[1]).toMatchObject({ call: "not_measurable", sum: 0 });
+  });
 });
 
 describe("the standard files of the built cases", () => {
@@ -184,5 +205,12 @@ describe("the standard files of the built cases", () => {
       expect(new Set(s.lesions.map((l) => l.tracking_uid)).size).toBe(c.tracks.length);
       expect(caseResponse(c).scans).toHaveLength(c.scans.length);
     }
+  });
+});
+
+describe("the version written into every record", () => {
+  it("is the version in package.json, as major.minor", () => {
+    const pkg = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as { version: string };
+    expect(APP.version).toBe(pkg.version.split(".").slice(0, 2).join("."));
   });
 });

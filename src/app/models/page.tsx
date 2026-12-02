@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Mark } from "@/components/mark";
+import { AppNav } from "@/components/app-nav";
 import { modelRegistry, type Gate, type Outlined, type Version } from "@/lib/server/models";
 import { AwsLive } from "@/components/aws-live";
 
@@ -76,15 +75,12 @@ export default async function ModelsPage() {
   const ours = versions.filter((v) => v.status === "released" || v.status === "shadow");
   return (
     <main className="mx-auto grid max-w-[1180px] gap-7 px-4 py-5 lg:px-10">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link href="/" className="inline-flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
-        <nav className="flex flex-wrap gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/registry" className="hover:text-ink">Registry</Link><Link href="/models" aria-current="page" className="font-semibold text-ink">Models</Link><Link href="/agreement" className="hover:text-ink">Two readers</Link><Link href="/reader" className="hover:text-ink">My summary</Link><Link href="/study" className="hover:text-ink">Study</Link></nav>
-      </header>
+      <AppNav at="/models" />
 
       <section>
         <h1 className="display max-w-[20ch] text-[38px] leading-[1.05] sm:text-[48px]">A model earns its place, with its record on show</h1>
         <p className="mt-4 max-w-[70ch] text-[15.5px] leading-relaxed text-ink-2">
-          Every model the app can show has a card below: where it came from, what it outlined, and what it took to be here. A new version, trained from readers&apos; corrections, needs labels two readers agree on, a pass at the gate, and a person&apos;s signature.
+          Every model the app can show has a card below. A new version needs labels two readers agree on, a pass at the gate, and a person&apos;s signature.
           {ours.length ? ` ${ours.length} such version${ours.length === 1 ? " is" : "s are"} in use.` : " No such version exists yet: no radiologist has corrected a case, so nothing has been trained for use."}
         </p>
       </section>
@@ -115,7 +111,7 @@ export default async function ModelsPage() {
 
       {gate ? (
         <section className="glass px-5 py-4" aria-label="The gate, today">
-          <h2 className="text-[13px] font-medium text-ink-3">The gate, asked to choose between the two published models</h2>
+          <h2 className="text-[13px] font-medium text-ink-3">The gate, asked to choose between the published models</h2>
           <p className="mt-1.5 text-[20px] leading-snug">Its answer: <span className="font-semibold text-larger">{gate.decision}</span>.</p>
           <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[13.5px] leading-snug text-ink-2">{gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
           <p className="mt-3 max-w-[80ch] text-[12.5px] leading-snug text-ink-3">The gate scores a candidate against the current model by lesion size, on the same reference outlines. On a small set of lesions a difference between two models can be chance, so it declines to choose. {gate.scans ? `Scored on: ${gate.scans}.` : ""}</p>
@@ -123,7 +119,7 @@ export default async function ModelsPage() {
       ) : null}
 
       <p className="max-w-[80ch] text-[12.5px] leading-relaxed text-ink-3">
-        Figures are agreement with one neuroradiologist&apos;s outlines on five hand-picked patients, not accuracy. Research models on public, de-identified data; nothing here is for diagnosis or treatment. The code behind this page is in the retrain folder of the repository.
+        Figures are agreement with one neuroradiologist&apos;s outlines on a few hand-picked patients, not accuracy. Research models on public, de-identified data; nothing here is for diagnosis or treatment. The code behind this page is in the retrain folder of the repository.
       </p>
     </main>
   );

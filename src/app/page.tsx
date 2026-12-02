@@ -1,37 +1,61 @@
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { HomeBrain } from "@/components/home-brain";
+import { WarmScans } from "@/components/warm-scans";
 import { Mark } from "@/components/mark";
 import { SourceTag } from "@/components/source-tag";
 import { Glyph } from "@/components/status";
 import { compare } from "@/lib/domain/ledger";
 import { ai, expert, reader } from "@/lib/domain/sources";
-import { caseIndex, followUpCase, standardsFor } from "@/lib/server/cases";
+import { archiveRoundTrip, caseIndex, followUpCase, standardsFor } from "@/lib/server/cases";
 import { registry } from "@/lib/server/registry";
 import { lookbackEvidence, modelRun } from "@/lib/server/evidence";
+import { readerModels } from "@/lib/server/reader-models";
+import shotCompare from "../../public/site/compare.webp";
+import shotComplete from "../../public/site/complete.webp";
+import shotLookback from "../../public/site/lookback.webp";
+import shotTissue from "../../public/site/tissue.webp";
+import shotSecondReader from "../../public/site/second-reader.webp";
+import shotTrainer from "../../public/site/trainer.webp";
+import shotReaderModel from "../../public/site/reader-model.webp";
+import shotResponse from "../../public/site/response.webp";
+import shotRegistry from "../../public/site/registry.webp";
+import shotStandards from "../../public/site/standards.webp";
 import "./site.css";
 
 export const dynamic = "force-dynamic";
 
 const n = (v: number) => v.toLocaleString("en-US");
+const COUNT: Record<number, string> = { 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six" };
 
-// Screens are captured from the running app by scripts/screens.mjs (public/site/).
-function Shot({ src, alt, priority = false }: { src: string; alt: string; priority?: boolean }) {
-  return <div className="shot"><Image src={src} alt={alt} width={1920} height={1200} priority={priority} sizes="(min-width: 1100px) 62vw, 100vw" /></div>;
+// Screens are captured from the running app by scripts/screens_site.mjs (public/site/). They are
+// imported, not addressed by path, so each file's address carries a hash of its content: a retaken
+// image can never be served from a stale cache.
+function Shot({ src, alt, priority = false }: { src: StaticImageData; alt: string; priority?: boolean }) {
+  return <div className="shot"><Image src={src} alt={alt} priority={priority} sizes="(min-width: 1100px) 62vw, 100vw" /></div>;
 }
 
 const TOOLS: { keys: string[]; title: string; text: string }[] = [
-  { keys: ["B"], title: "Blink", text: "Hold one key and the current scan flips to the prior at the same place. A lesion that is new appears and disappears under your finger." },
-  { keys: ["P"], title: "Three planes", text: "Axial, coronal and sagittal together, centred on the lesion, before you believe a 3 mm focus." },
-  { keys: ["↑", "↓"], title: "Lesion by lesion", text: "Step through the ledger from the keyboard. Space jumps to the next change the draft leaves out." },
-  { keys: ["M"], title: "Window and measure", text: "Right-drag to window, or switch it to a ruler and check a size yourself. The window is always on screen." },
-  { keys: ["R"], title: "Reading mode", text: "The two scans take the full height and the room goes neutral grey, so colour never sits beside the image." },
-  { keys: ["L"], title: "Look back", text: "Open every earlier scan at the same place, outlines hidden, and decide when the lesion first showed." },
+  { keys: ["B"], title: "Blink", text: "The current scan flips to the prior at the same place." },
+  { keys: ["P"], title: "Three planes", text: "Axial, coronal and sagittal, centred on the lesion." },
+  { keys: ["↑", "↓"], title: "Lesion by lesion", text: "Step through the ledger. Space jumps to the next change the draft leaves out." },
+  { keys: ["M"], title: "Window and measure", text: "Right-drag to window, or to check a size yourself." },
+  { keys: ["R"], title: "Reading mode", text: "The two scans take the full height, on neutral grey." },
+  { keys: ["L"], title: "Look back", text: "Every earlier scan at the same place, outlines hidden." },
+];
+
+// The whole flow, in the order it happens. Each step is something the app does today.
+const FLOW: { title: string; text: string }[] = [
+  { title: "The scan arrives", text: "Research models have already run on it." },
+  { title: "You review", text: "Accept, correct or reject each outline. Every call is recorded with who made it." },
+  { title: "Each lesion keeps its identity", text: "Named on its first scan and followed on every scan after, so new is checked against the whole history." },
+  { title: "The draft is checked", text: "Any change your report leaves out is shown before you sign." },
+  { title: "It leaves in standard files", text: "DICOM and FHIR, sent to the archive and read back." },
 ];
 
 export default async function Site() {
-  const [index, evidence, lead, std, run] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105"), standardsFor("BMETS0105"), modelRun()]);
-  const size = (name: string) => run?.bySize.find((b) => b.name === name);
+  const [index, evidence, lead, std, run, readers, trip] = await Promise.all([caseIndex(), lookbackEvidence(), followUpCase("BMETS0105"), standardsFor("BMETS0105"), modelRun(), readerModels(), archiveRoundTrip()]);
+  const curated = readers.some((r) => r.version && r.report); // a reader's own model has been trained and scored on this computer
   const reg = await registry(index.ucsd.map((x) => x.id));
   const pair = lead ? { prior: lead.scans[0].tp, current: lead.scans[1].tp } : null;
   const rows = lead && pair ? compare(lead, pair.prior, pair.current) : [];
@@ -40,16 +64,16 @@ export default async function Site() {
   const open = index.ucsd.some((x) => x.id === "BMETS0105") ? "/case/BMETS0105" : "/cases";
   return (
     <div className="relative isolate overflow-x-clip">
+      {lead && pair && open !== "/cases" ? <WarmScans urls={[pair.prior, pair.current].flatMap((tp) => [`/data/ucsd/${lead.id}/${tp}_t1c.nii.gz`, `/data/ucsd/${lead.id}/${tp}_lesions.nii.gz`, `/data/ucsd/${lead.id}/${tp}_edges.nii.gz`])} /> : null}
       <header className="site-nav">
         <nav className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-5 lg:px-10" aria-label="Main">
           <Link href="/" className="flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
           <div className="ml-auto hidden items-center gap-6 text-[14px] text-ink-2 md:flex">
-            <a href="#how" className="hover:text-ink">How it reads</a>
-            {run ? <a href="#second" className="hover:text-ink">Second readers</a> : null}
-            <a href="#identity" className="hover:text-ink">Lesion identity</a>
             <a href="#evidence" className="hover:text-ink">Why it matters</a>
+            <a href="#how" className="hover:text-ink">How it works</a>
+            {run ? <a href="#ai" className="hover:text-ink">AI in the loop</a> : null}
+            <a href="#identity" className="hover:text-ink">Lesion identity</a>
             <a href="#sources" className="hover:text-ink">Sources</a>
-            <a href="#limits" className="hover:text-ink">Limits</a>
           </div>
           <Link href={open} className="btn btn-primary ml-auto h-9 md:ml-0">Open the workstation</Link>
         </nav>
@@ -62,20 +86,20 @@ export default async function Site() {
           <div>
             <h1 className="hero-title">Every lesion gets an identity.</h1>
             <p className="lede mt-7">
-              Follow-up brain MRI is read two scans at a time, and a report names the largest lesions. LesionLedger names every brain metastasis on its first scan and follows it on every scan after. You see which one is new, which one came back, and whether the report accounts for each before you sign.
+              Each brain metastasis is named on its first scan and followed on every scan after. Before you sign, you see what appeared, what came back, and what your report leaves out.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link href={open} className="btn btn-primary h-11 px-5 text-[15px]">Open the workstation</Link>
               <Link href="/registry" className="btn h-11 px-5 text-[15px]">See the registry</Link>
             </div>
-            <p className="mt-6 max-w-[60ch] text-[13px] leading-snug text-ink-3">A research prototype, not a medical device. It runs on public, de-identified research scans.</p>
+            <p className="mt-6 max-w-[60ch] text-[13px] leading-snug text-ink-3">Research prototype on public, de-identified scans. Not a medical device.</p>
           </div>
           {lead && pair ? (
             <div className="relative h-[380px] sm:h-[480px] lg:h-[min(72dvh,700px)]">
               <HomeBrain c={lead} prior={pair.prior} current={pair.current} />
               <div className="glass pointer-events-none absolute bottom-3 left-3 max-w-[340px] px-3.5 py-2.5 text-[13px] leading-snug">
                 <p className="font-semibold">One patient, scan 1 to scan 2</p>
-                <p className="mt-0.5 text-ink-2">{gone} lesions smaller or gone. <span className="font-semibold text-new">{fresh} new</span>, ringed in red. A report can say the first and leave out the second.</p>
+                <p className="mt-0.5 text-ink-2">{gone} lesions smaller or gone. <span className="font-semibold text-new">{fresh} first outlined</span>, ringed in red.</p>
               </div>
             </div>
           ) : null}
@@ -88,77 +112,88 @@ export default async function Site() {
           <section id="evidence" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-16 lg:px-10 lg:py-24">
             <h2 className="text-[14px] font-medium text-ink-3">Why it matters, counted on {n(evidence.patients)} patients{reg ? ` and ${n(reg.totals.lesions)} lesions` : ""}</h2>
             <div className="mt-6 grid gap-10 lg:grid-cols-2 lg:gap-16">
-              <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where the total lesion volume fell, a lesion appeared that had never been outlined before.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">In {evidence.sizes.fellAtLeastSmall} of them the new lesion was {evidence.sizes.smallMm} mm or more; in {evidence.sizes.fellSolid}, with no stronger scanner and no surgery in between. In the other {evidence.sizes.fellAllSmall} every new lesion was under {evidence.sizes.smallMm} mm, which the response criteria treat as equivocal until a later scan confirms it.</span> : null}</p>
-              <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan alone had been outlined on an older one, in {evidence.patientsHit} of {evidence.patientsWithThree} patients with three or more scans.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">{evidence.sizes.backAtLeastSmall} of them measured {evidence.sizes.smallMm} mm or more, and {evidence.sizes.backLarger} came back larger than they had ever been ({evidence.sizes.backLargerPatients} patients). {evidence.sizes.backAfterRadiation} followed radiation, where regrowth can be recurrence or treatment effect.</span> : null}</p>
+              <p className="finding">In <b><span className="fig">{n(evidence.fellWithNew)} of {n(evidence.fellPairs)}</span> follow-up pairs</b> where total lesion volume fell, a lesion appeared that had never been outlined.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">In {evidence.sizes.fellAtLeastSmall} of them it was {evidence.sizes.smallMm} mm or more.</span> : null}</p>
+              <p className="finding"><b><span className="fig-b">{n(evidence.hits)} of {n(evidence.eligible)}</span> lesions</b> that looked new against the previous scan had been outlined on an older one.{evidence.sizes ? <span className="mt-2 block text-[15px] font-normal leading-relaxed text-ink-2">{evidence.sizes.backAtLeastSmall} were {evidence.sizes.smallMm} mm or more; {evidence.sizes.backLarger} came back larger than ever.</span> : null}</p>
             </div>
-            <p className="mt-8 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-3">
-              Counted from the expert annotations of the whole UCSD-BMETS-Longitudinal collection, with lesions matched between scans by overlap within {evidence.linkMm} mm (the second figure stays between {evidence.range[0].toFixed(1)}% and {evidence.range[1].toFixed(1)}% from 2 to 5 mm). These are patterns in annotations, not counts of lesions a radiologist missed: a lesion can respond to treatment, stop being outlined and recur, and falling volume includes surgery.
+            <p className="mt-8 max-w-[80ch] text-[13.5px] leading-relaxed text-ink-3">
+              Counted from the expert annotations of UCSD-BMETS-Longitudinal, lesions matched between scans within {evidence.linkMm} mm. These are patterns in annotations, not counts of lesions a radiologist missed.
             </p>
           </section>
         ) : null}
 
-        {/* How it reads: a real sequence, so it is numbered. */}
+        {/* How it works: the whole flow as five steps (a real sequence, so it is numbered), then the read itself on screen. */}
         <section id="how" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pb-8 lg:px-10">
-          <h2 className="section-title max-w-[18ch]">Four moves, from two scans to a signed report.</h2>
-          <ol className="mt-12 space-y-20 lg:space-y-28">
+          <h2 className="section-title max-w-[22ch]">From scan to signed report. The radiologist decides at every step.</h2>
+          <ol className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
+            {FLOW.map((f, i) => (
+              <li key={f.title} className="border-t border-edge pt-4">
+                <p className="step-no">{i + 1}</p>
+                <h3 className="mt-2 text-[19px] leading-tight">{f.title}</h3>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{f.text}</p>
+              </li>
+            ))}
+          </ol>
+          {curated ? <p className="mt-8 max-w-[70ch] text-[15px] leading-relaxed text-ink-2"><span className="font-semibold text-ink">And it learns.</span> Your corrections train a model of your own, which has to pass a release gate.</p> : null}
+          <ul className="mt-16 space-y-20 lg:mt-24 lg:space-y-28">
             <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)] lg:gap-14">
               <div>
-                <p className="step-no">1</p>
-                <h3 className="mt-2 text-[26px] leading-tight">Compare, with every lesion kept in step</h3>
-                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Prior and current scans scroll together. Each lesion is followed across all scans and marked by what it did: new, back, larger, stable, smaller, gone. The ledger gives its size on every scan and the cautions to weigh, such as a change from 1.5 T to 3 T or radiation in between.</p>
+                <h3 className="text-[26px] leading-tight">Compare, with every lesion kept in step</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Prior and current scroll together. Every lesion is marked by what it did, with its size on each scan.</p>
                 <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13.5px] text-ink-2">
-                  {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((c) => <li key={c} className="inline-flex items-center gap-1.5"><Glyph change={c} size={13} />{{ new: "New", reappeared: "Back", larger: "Larger", stable: "Stable", smaller: "Smaller", not_seen: "Not seen" }[c]}</li>)}
+                  {(["new", "reappeared", "larger", "stable", "smaller", "not_seen"] as const).map((c) => <li key={c} className="inline-flex items-center gap-1.5"><Glyph change={c} size={13} />{{ new: "First outlined", reappeared: "Outlined again", larger: "Larger", stable: "Stable", smaller: "Smaller", not_seen: "Not seen" }[c]}</li>)}
                 </ul>
               </div>
-              <Shot src="/site/compare.webp" alt="The workstation: prior and current scans side by side, a new 11 mm lesion ringed on the current scan, the lesion ledger and the draft impression." priority />
+              <Shot src={shotCompare} alt="The workstation: prior and current scans side by side with each lesion outlined, the lesion ledger and the draft impression." priority />
             </li>
             <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] lg:gap-14">
-              <Shot src="/site/complete.webp" alt="The draft impression after the reader confirmed a finding: a sentence naming the lesion has been added and the status reads that the draft accounts for every change." />
+              <Shot src={shotComplete} alt="The draft impression after the reader confirmed a finding: a sentence naming the lesion has been added and the status reads that the draft accounts for every change." />
               <div className="lg:order-none">
-                <p className="step-no">2</p>
-                <h3 className="mt-2 text-[26px] leading-tight">Account for every change in the draft</h3>
-                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">The draft impression is checked against the ledger. One click jumps both scans to the lesion it leaves out. Confirm it, mark it uncertain, or say it is not new. A confirmed finding becomes a sentence that links back to its images, built only from measured values. If you write the sentence yourself, Claude proposes which lesion it describes, rules show where your words and the measurements differ, and the link counts only when you accept it.</p>
+                <h3 className="text-[26px] leading-tight">Account for every change in the draft</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Your draft is checked against the ledger. One click takes both scans to the lesion it leaves out.</p>
               </div>
             </li>
             <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)] lg:gap-14">
               <div>
-                <p className="step-no">3</p>
-                <h3 className="mt-2 text-[26px] leading-tight">Look back before calling it new</h3>
-                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Every earlier scan opens at the same place with its outlines hidden. Mark the earliest convincing evidence, or say there is none, or that the comparison is limited. Only then can the expert annotations be revealed. Change your reading and the sentence in the report changes with you.</p>
+                <h3 className="text-[26px] leading-tight">Look back before calling it new</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Earlier scans open at the same place, outlines hidden. You mark what you see; only then are the annotations revealed.</p>
               </div>
-              <Shot src="/site/lookback.webp" alt="The look back: three earlier scans and the current one at the same place, the reader's mark on scan 1, the reading chosen and the sentence it produced." />
+              <Shot src={shotLookback} alt="The look back: scans 1, 2, 3 and 4 side by side at the same place, the reader's mark on scan 1, the reading chosen and the sentence it produced." />
             </li>
             <li className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] lg:gap-14">
-              <Shot src="/site/tissue.webp" alt="A resected lesion: the MRI before surgery with the lesion outlined, the lesion in 3D, and the H&E slide of the tissue with its recorded diagnosis." />
+              <Shot src={shotTissue} alt="A resected lesion: the MRI before surgery with the lesion outlined, the lesion in 3D, and the H&E slide of the tissue with its recorded diagnosis." />
               <div>
-                <p className="step-no">4</p>
-                <h3 className="mt-2 text-[26px] leading-tight">When a lesion is resected, see the tissue</h3>
-                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">For lesions that went to surgery, the MRI sits beside the real H&amp;E slide and the recorded diagnosis and markers, linked by the resection, with a scale bar down to single cells.</p>
+                <h3 className="text-[26px] leading-tight">When a lesion is resected, see the tissue</h3>
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-2">The MRI beside the H&amp;E slide of the same lesion, with its recorded diagnosis.</p>
               </div>
             </li>
-          </ol>
+          </ul>
         </section>
 
-        {/* After the reader has committed: the models, and a way to correct them. Shown only when a model has really run. */}
+        {/* The models: what they outlined, a way to correct them, and what the corrections train. Shown only when a model has really run. */}
         {run ? (
-          <section id="second" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pt-20 lg:px-10 lg:pt-28">
-            <h2 className="section-title max-w-[20ch]">You commit first. Then the models speak.</h2>
-            <p className="lede mt-6 max-w-[66ch]">A second opinion is only worth having if it cannot steer the first. So the research models stay hidden until you have decided on every change. Then you see what each one outlined, with the lesions they disagree on first.</p>
-            <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-10">
+          <section id="ai" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pt-20 lg:px-10 lg:pt-28">
+            <h2 className="section-title max-w-[20ch]">AI in the loop. The radiologist in charge.</h2>
+            <p className="lede mt-6 max-w-[60ch]">Research models have run on every scan shown here. You see their outlines beside your own read, correct them where they are wrong, and your corrections train a model of your own.</p>
+            <div className={`mt-12 grid gap-12 lg:gap-8 ${curated ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
               <div>
-                <Shot src="/site/second-reader.webp" alt="The second readers panel: two research models, a lesion that came back which one model outlined and the other did not, and the places only a model marked with the reader's call on each." />
-                <h3 className="mt-5 text-[21px] leading-tight">{run.more.length ? "Two models, and where they disagree" : "A model as a second reader"}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
-                  {run.between ? <>On the {run.patients} demo patients the models differ on {run.between.disagree} of {run.between.lesions} lesions. Which answer you get depends on which model you ask, so the app shows both and asks you. </> : null}
-                  Each model draws its outline as a ring of its own colour, and your call on every extra mark is kept.
-                </p>
+                <Shot src={shotSecondReader} alt="The second readers panel: two research models, a lesion that came back which one model outlined and the other did not, and the places only a model marked with the reader's call on each." />
+                <h3 className="mt-5 text-[21px] leading-tight">{run.more.length ? `${COUNT[run.more.length + 1] ?? run.more.length + 1} models, and where they disagree` : "A model as a second reader"}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{run.between ? `On the ${run.patients} demo patients they differ on ${run.between.disagree} of ${run.between.lesions} lesions, so you see both.` : "Its outline is drawn as a ring of its own colour."}</p>
+                <Link href="/models" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See what each model outlined</Link>
               </div>
               <div>
-                <Shot src="/site/trainer.webp" alt="The trainer: one scan with a model's outline as an editable red layer, tools to add by loop, brush or a click that grows, tools to take out, a clock, and the list of regions in the outline." />
+                <Shot src={shotTrainer} alt="The trainer: one scan with a model's outline as an editable red layer, tools to add by loop, brush or a click that grows, tools to take out, a clock, and the list of regions in the outline." />
                 <h3 className="mt-5 text-[21px] leading-tight">Correct the model, and your time counts</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">A model&apos;s outline opens in its own window as a layer you can change: a loop, a brush, a click that grows through the lesion, one click to take a false mark out. The correction is timed and kept. Two readers must agree before it becomes a training label.</p>
-                <Link href="/models" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See every model and what it took to be shown</Link>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink-2">A loop, a brush, or one click to fix an outline. Each correction is timed and kept.</p>
               </div>
+              {curated ? (
+                <div>
+                  <Shot src={shotReaderModel} alt="A reader's own curated model: a chart of small new foci outlined by the model it started from, the reader's curated model, their mixture and the best published model, with the gate's answers beside it." />
+                  <h3 className="mt-5 text-[21px] leading-tight">A model that learns from you</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Your corrections train a curated model of your own, scored on patients it never saw. It has to pass a gate. No radiologist has used it yet: the first run used the collection&apos;s expert outlines.</p>
+                  <Link href="/reader" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See a reader&apos;s own model</Link>
+                </div>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -166,56 +201,43 @@ export default async function Site() {
         {/* The identity: what following every lesion gives beyond one read. */}
         <section id="identity" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-20 lg:px-10 lg:py-28">
           <h2 className="section-title max-w-[20ch]">The identity outlives the read.</h2>
-          <p className="lede mt-6 max-w-[64ch]">Once a lesion has an identity, three things follow that a pair of scans cannot give: the patient&apos;s whole course, a registry of every lesion, and files another system can read.</p>
+          <p className="lede mt-6 max-w-[60ch]">The patient&apos;s whole course, a registry of every lesion, and files another system can read.</p>
           <div className="mt-12 grid gap-12 lg:grid-cols-3 lg:gap-8">
             <div>
-              <Shot src="/site/response.webp" alt="The response page: the call on each scan, the sum of target diameters, and every lesion drawn as a line across the scans." />
+              <Shot src={shotResponse} alt="The response page: the call on each scan, the sum of target diameters, and every lesion drawn as a line across the scans." />
               <h3 className="mt-5 text-[21px] leading-tight">The whole course, on one page</h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Every lesion as a line across every scan, with the imaging part of RANO-BM worked out for each visit and the reason given. A summary for a reader, not a response category.</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Every lesion as a line across every scan, with the imaging part of RANO-BM for each visit.</p>
               <Link href={`${open === "/cases" ? "/cases" : `${open}/response`}`} className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">Open a patient&apos;s course</Link>
             </div>
             <div>
-              <Shot src="/site/registry.webp" alt="The registry: a wall of patient cards, each showing its lesions as lines across scans." />
+              <Shot src={shotRegistry} alt="The registry: a wall of patient cards, each showing its lesions as lines across scans." />
               <h3 className="mt-5 text-[21px] leading-tight">{reg ? `${n(reg.totals.lesions)} lesions in one registry` : "Every lesion in one registry"}</h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{reg ? `All ${n(reg.totals.patients)} patients of the collection, ${n(reg.totals.scans)} scans, each lesion followed from its first scan to its last. ` : ""}The question changes from what a report said to what a lesion did.</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{reg ? `All ${n(reg.totals.patients)} patients, ${n(reg.totals.scans)} scans, each lesion followed from its first scan to its last.` : "Each lesion followed from its first scan to its last."}</p>
               <Link href="/registry" className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See the registry</Link>
             </div>
             <div>
-              <Shot src="/site/standards.webp" alt="The standards page: read-back checks, each lesion's tracking identifier with its size on every scan, and the content of one measurement report." />
+              <Shot src={shotStandards} alt="The standards page: read-back checks, each lesion's tracking identifier with its size on every scan, and the content of one measurement report." />
               <h3 className="mt-5 text-[21px] leading-tight">It leaves in standard files</h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Each scan is written as DICOM: a segmentation and a measurement report in which a lesion keeps one tracking identifier on every scan. Accepted findings go out as FHIR, naming the outline&apos;s source and the reader separately.{std?.ok ? ` Read back from the files alone: ${n(std.checks.measurements_matched)} of ${n(std.checks.measurements_expected)} measurements identical for this patient.` : ""}</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">DICOM and FHIR, with one tracking identifier per lesion on every scan.{std?.ok ? ` Read back from the files alone: ${n(std.checks.measurements_matched)} of ${n(std.checks.measurements_expected)} measurements identical.` : ""}</p>
+              {trip?.verified ? <p className="mt-2 text-[14px] leading-relaxed text-ink-2"><span className="font-semibold text-ink">Verified on the SIIM hackathon server.</span> One scan&apos;s outlines and report were stored in the archive over DICOMweb, retrieved again and checked against the source; its findings were stored and read back as FHIR.</p> : null}
               <Link href={`${open === "/cases" ? "/cases" : `${open}/standards`}`} className="mt-3 inline-block text-[14px] text-ice underline-offset-4 hover:underline">See what is inside the files</Link>
             </div>
           </div>
         </section>
 
-        {/* Reading tools. */}
-        <section className="mx-auto max-w-[1400px] px-5 pb-20 lg:px-10 lg:pb-28">
-          <h2 className="section-title max-w-[20ch]">Built to be read at, from the keyboard.</h2>
-          <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-            {TOOLS.map((t) => (
-              <li key={t.title} className="border-t border-edge pt-4">
-                <p className="flex items-center gap-1.5">{t.keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</p>
-                <h3 className="mt-3 text-[19px]">{t.title}</h3>
-                <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{t.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         {/* Sources. */}
-        <section id="sources" className="mx-auto grid max-w-[1400px] scroll-mt-20 items-start gap-10 px-5 pb-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-16 lg:px-10 lg:pb-28">
+        <section id="sources" className="mx-auto grid max-w-[1400px] scroll-mt-20 items-start gap-10 px-5 pb-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-16 lg:px-10 lg:pb-16">
           <div>
             <h2 className="section-title max-w-[16ch]">Every mark says who or what made it.</h2>
-            <p className="lede mt-6">An outline can come from an expert, from the reader, or from a model. They are never mixed and never unlabelled. A model is named as having run only when a run is on record, with its version.</p>
+            <p className="lede mt-6">An expert, you, or a model. Never mixed, never unlabelled.</p>
           </div>
           <ul className="glass divide-y divide-edge">
             {[
-              { tag: expert("UCSD"), text: "An outline supplied with the scans and approved by a neuroradiologist. Every size in the ledger is measured on it." },
-              { tag: reader("01", 120), text: "Your own mark, placed during a look back, before any annotation is shown." },
+              { tag: expert("UCSD"), text: "Supplied with the scans, approved by a neuroradiologist. Every size is measured on it." },
+              { tag: reader("01", 120), text: "Your own mark, placed before any annotation is shown." },
               run
-                ? { tag: ai({ model: run.model, version: run.version, ran_at: run.ranAt }), text: `${run.more.length ? `One of ${run.more.length + 1} research models` : "A research model"} run on the ${run.patients} demo patients as second readers. They stay hidden until the reader has made their own decisions, and they never change the ledger.` }
-                : { tag: ai(), text: "The model layer. Nothing is drawn for it until it has really run on that scan." },
+                ? { tag: ai({ model: run.model, version: run.version, ran_at: run.ranAt }), text: `${run.more.length ? `One of ${run.more.length + 1} research models` : "A research model"}. A second reader beside your own read. It never changes the ledger.` }
+                : { tag: ai(), text: "The model layer. Nothing is drawn until a model has really run on that scan." },
             ].map((x, i) => (
               <li key={i} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:gap-5">
                 <span className="shrink-0 sm:w-[270px]"><SourceTag source={x.tag} /></span>
@@ -225,29 +247,24 @@ export default async function Site() {
           </ul>
         </section>
 
-        {/* Limits, stated plainly. */}
-        <section id="limits" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 pb-24 lg:px-10">
-          <div className="glass grid gap-8 p-6 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] lg:gap-14 lg:p-10">
-            <h2 className="section-title">What it does not do, yet.</h2>
-            <ul className="space-y-4 text-[15.5px] leading-relaxed text-ink-2">
-              {run ? (
-                <li><span className="font-semibold text-ink">It does not find lesions, and the models we ran as second readers disagree.</span> The ledger is built from the expert annotations. On the {run.patients} demo patients, {run.model} outlined {size("10 mm or more")?.both} of the {size("10 mm or more")?.expert} expert lesions of 10 mm or more, {size("5 to under 10 mm")?.both} of {size("5 to under 10 mm")?.expert} from 5 to under 10 mm, and {size("under 5 mm")?.both === 0 ? "none" : size("under 5 mm")?.both} of the {size("under 5 mm")?.expert} under 5 mm.
-                  {run.more.map((m) => { const g = (n: string) => m.bySize.find((b) => b.name === n); return <span key={m.model}> {m.model} outlined {g("10 mm or more")?.both} of {g("10 mm or more")?.expert}, {g("5 to under 10 mm")?.both} of {g("5 to under 10 mm")?.expert} and {g("under 5 mm")?.both} of {g("under 5 mm")?.expert}.</span>; })}
-                  {run.between ? <span> The models differ on {run.between.disagree} of the {run.between.lesions} lesions, and neither outlined {run.between.none}.</span> : null} This is agreement with one expert&apos;s outlines on hand-picked cases, not accuracy. Those outlines began as a neural network&apos;s first pass, so a network of the same family may agree with them more than an unrelated one.</li>
-              ) : (
-                <li><span className="font-semibold text-ink">It does not find lesions.</span> Today every lesion comes from the expert annotations supplied with the data. A published research model is planned for the model layer and is shown as not run.</li>
-              )}
-              <li><span className="font-semibold text-ink">The draft reports are written for demonstration.</span> The public collection has scans and outlines but no reports, and the app says so on each draft.</li>
-              <li><span className="font-semibold text-ink">It is not a medical device.</span> It is a research prototype on public, de-identified data, and nothing here is for diagnosis or treatment.</li>
-              <li><span className="font-semibold text-ink">The response summary is the imaging part only.</span> RANO-BM also needs the steroid dose, the clinical status and a confirming scan, which are not in the data.</li>
-              <li><span className="font-semibold text-ink">The standard files have been read by toolkits, not by a hospital system.</span> Our own reader and an independent toolkit both rebuild the same lesion histories from them. No PACS or viewer has loaded them yet, and sending to the hackathon server has not been tried.</li>
-              <li><span className="font-semibold text-ink">A small focus is not settled here.</span> The app shows T1 before and after contrast, and FLAIR. A reader would also want diffusion and susceptibility images, which the collection has and the app does not load yet. Slice thickness is not in the source files, so the app cannot show it.</li>
-              <li><span className="font-semibold text-ink">It does not know which lesions were treated.</span> The collection records that radiation was given between two scans, not where. A lesion that grows back after radiation can be recurrence or treatment effect, and the app says so without choosing.</li>
-              <li><span className="font-semibold text-ink">Claude translates words; it never measures or counts.</span> It proposes which of the reader&apos;s sentences describes which lesion, and it turns a plain-language question about the registry into a filter. Rules do every measurement and every count, and the filter is shown back in plain words. It does not look at images or write report text. Both uses have been tried on our own sentences and questions, not on real reports.</li>
-              <li><span className="font-semibold text-ink">Lesion matching is a rule, not a reader.</span> Lesions are matched across scans by overlap within a few millimetres; that rule has not been checked against a radiologist.</li>
+        {/* Keyboard shortcuts for the reading station: closed until asked for. (The limits are in the README, not on this page.) */}
+        <section className="mx-auto max-w-[1400px] px-5 pb-24 lg:px-10">
+          <details className="glass group px-5 py-3.5">
+            <summary className="flex cursor-pointer list-none items-center gap-3 text-[15px] font-semibold [&::-webkit-details-marker]:hidden">
+              <kbd className="kbd">?</kbd>Keyboard shortcuts
+              <span aria-hidden className="ml-auto text-ink-3 transition-transform group-open:rotate-90">›</span>
+            </summary>
+            <ul className="mt-4 grid gap-x-10 gap-y-3 border-t border-edge pt-4 sm:grid-cols-2 lg:grid-cols-3">
+              {TOOLS.map((t) => (
+                <li key={t.title} className="flex items-baseline gap-3 text-[14px] leading-snug">
+                  <span className="flex shrink-0 gap-1">{t.keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</span>
+                  <span className="text-ink-2"><span className="font-semibold text-ink">{t.title}.</span> {t.text}</span>
+                </li>
+              ))}
             </ul>
-          </div>
+          </details>
         </section>
+
       </main>
 
       <footer className="border-t border-edge">

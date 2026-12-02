@@ -18,6 +18,9 @@ export const DRAFTS: Record<string, Record<string, string>> = {
   BMETS0224: {
     "03-04": "Two treated left-sided lesions, without new lesions.",
   },
+  BMETS0245: {
+    "01-02": "Previously seen right-sided enhancing lesions are no longer identified. No new enhancing lesions.",
+  },
 };
 
 export function draftFor(caseId: string, prior: string, current: string): string {

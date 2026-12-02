@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Check as CheckIcon, CircleAlert, History, Link2, Pencil, RotateCcw, ScanEye, Zap } from "lucide-react";
+import { ArrowRight, Check as CheckIcon, CircleAlert, History, Link2, Pencil, RotateCcw, ScanEye } from "lucide-react";
 import type { Case } from "@/lib/domain/types";
 import { cautions, fmtMl, fmtMm, scanNo, type Context, type Row } from "@/lib/domain/ledger";
 import { type Check, type Coverage, type Decision, type OutlineCall, type OutlineRecord } from "@/lib/domain/draft";
@@ -9,38 +9,74 @@ import { choices, concluded, impressionParts, OUTLINE_CHOICES, OUTLINE_WORD, sta
 import { CHANGE, Glyph } from "./status";
 import { SourceTag } from "./source-tag";
 import { expert } from "@/lib/domain/sources";
+import { MATCH_CALLS, type MatchCall, type MatchCheck } from "@/lib/domain/matches";
 
 /* ---------- Scan timeline ---------- */
 
+const when = (months: number | null) => (months ? `${months} mo` : "first");
+
+/**
+ * Which two scans are being compared, as a choice of comparisons: each scan against the one before
+ * it ("Scan 1 → 2", "Scan 2 → 3", ...). One click picks a comparison; the one on screen is lit.
+ * Any other prior is chosen on the prior image itself (PriorPicker); that comparison then appears
+ * here as one more choice, so the control always says what the two images are.
+ */
 export function Timeline({ c, prior, current, onPick }: { c: Case; prior: string; current: string; onPick: (prior: string, current: string) => void }) {
+  const at = (tp: string) => c.scans.findIndex((s) => s.tp === tp);
+  const pi = at(prior), ci = at(current);
+  const steps = c.scans.slice(1).map((s, i) => [i, i + 1] as const);
+  const pairs = ci - pi === 1 ? steps : [...steps, [pi, ci] as const];
+  // Where the choices are wider than their room (a narrow window, many scans) they scroll
+  // sideways: the comparison on screen is always brought into view.
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rail.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [prior, current]);
   return (
-    <ol className="flex w-max items-stretch whitespace-nowrap" aria-label="Scans over time">
-      {c.scans.map((s, i) => {
-        const isCur = s.tp === current, isPrior = s.tp === prior;
-        const pick = () => (i === 0 ? onPick(c.scans[0].tp, c.scans[1].tp) : onPick(c.scans[i - 1].tp, s.tp));
-        return (
-          <li key={s.tp} className="flex items-center">
-            {i > 0 ? (
-              <span className="relative mx-0.5 flex w-6 items-center 2xl:mx-1 2xl:w-12" aria-hidden>
-                <span className="h-px w-full bg-edge-strong" />
-                {s.radiation_before ? <Zap size={12} className="absolute left-1/2 -translate-x-1/2 -translate-y-[9px] text-larger" /> : null}
-              </span>
-            ) : null}
+    <div ref={rail} role="group" aria-label="Scans to compare" className="flex w-max items-center gap-2 whitespace-nowrap">
+      <span className="text-[12.5px] text-ink-3 max-[1499px]:hidden" aria-hidden>Compare</span>
+      <div className="flex items-stretch gap-0.5 rounded-xl bg-black/35 p-[3px] ring-1 ring-edge">
+        {pairs.map(([a, b]) => {
+          const from = c.scans[a], to = c.scans[b], on = a === pi && b === ci;
+          const radiation = c.scans.slice(a + 1, b + 1).some((s) => s.radiation_before);
+          return (
             <button
-              onClick={pick}
-              aria-pressed={isCur}
-              title={`Scan ${scanNo(s.tp)}: ${s.scanner}${s.radiation_before ? "; radiation given before this scan" : ""}`}
-              className={`flex flex-col items-start rounded-xl px-2.5 py-1 text-left ring-1 transition-colors ${isCur ? "bg-ice text-[#06101f] ring-ice" : isPrior ? "bg-ice/10 ring-ice/60" : "ring-transparent hover:bg-glass"}`}
+              key={`${from.tp}-${to.tp}`}
+              onClick={() => onPick(from.tp, to.tp)}
+              aria-pressed={on}
+              aria-label={`Read scan ${scanNo(to.tp)} against scan ${scanNo(from.tp)}`}
+              title={`Scan ${scanNo(to.tp)} (${to.scanner}) read against scan ${scanNo(from.tp)} (${from.scanner})${radiation ? ". Radiation is recorded between them." : ""}`}
+              className={`flex flex-col items-start rounded-[9px] px-2 py-[3px] text-left transition-colors min-[1500px]:px-2.5 ${on ? "bg-ice text-[#06101f]" : "text-ink-2 hover:bg-glass hover:text-ink"}`}
             >
-              <span className="tnum text-[12.5px] font-semibold leading-tight">{isCur ? "Current" : isPrior ? "Prior" : `Scan ${scanNo(s.tp)}`}</span>
-              <span className={`tnum text-[11.5px] leading-tight ${isCur ? "text-[#06101f]/70" : "text-ink-3"}`}>
-                {s.months_from_first ? `${s.months_from_first} mo` : "first"} {s.field_strength_t ? `${s.field_strength_t} T` : ""}
+              <span className="tnum flex items-center gap-1 text-[12.5px] font-semibold leading-tight">Scan {scanNo(from.tp)}<ArrowRight size={12} strokeWidth={2.4} aria-hidden />{scanNo(to.tp)}</span>
+              <span className={`tnum flex items-center gap-1 text-[11.5px] leading-tight ${on ? "text-[#06101f]/75" : "text-ink-3"}`}>
+                {from.months_from_first ? from.months_from_first : "first"} to {when(to.months_from_first)}
+                {radiation ? <span className={`font-semibold ${on ? "" : "text-larger"}`} aria-hidden>· RT</span> : null}
               </span>
             </button>
-          </li>
-        );
-      })}
-    </ol>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Which earlier scan the current one is read against, chosen on the prior image itself, where its
+ * label is. Shown as a control once there is a choice (the current scan is the third or later);
+ * with one earlier scan there is nothing to choose and the well shows plain text.
+ */
+export function PriorPicker({ c, prior, current, onPick }: { c: Case; prior: string; current: string; onPick: (prior: string) => void }) {
+  const earlier = c.scans.slice(0, c.scans.findIndex((s) => s.tp === current));
+  if (earlier.length < 2) return null;
+  return (
+    <label className="pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-md bg-black/55 py-0.5 pl-1.5 pr-0.5 text-[12px] backdrop-blur">
+      <span className="font-semibold">Prior</span>
+      <select value={prior} onChange={(e) => onPick(e.target.value)} aria-label="Prior scan to compare with" title="Compare the current scan with another earlier scan"
+        className="tnum h-[22px] cursor-pointer rounded bg-white/10 pl-1 pr-0.5 text-[12px] text-ink ring-1 ring-edge-strong hover:bg-white/15">
+        {earlier.map((s) => <option key={s.tp} value={s.tp}>scan {scanNo(s.tp)} · {s.months_from_first ? `month ${s.months_from_first}` : "first scan"}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -118,7 +154,9 @@ function Trend({ row, c, prior, current }: { row: Row; c: Case; prior: string; c
 }
 
 
-export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outlines = {}, asking, onSelect, onDecide, onOutline, onLookBack, after, onShowModels }: {
+export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outlines = {}, checks = [], matchCalls = {}, onMatch, asking, onSelect, onDecide, onOutline, onLookBack, after, onShowModels }: {
+  /** Lesion matches the reader is asked to check on this comparison (matches.ts), and their answers. */
+  checks?: MatchCheck[]; matchCalls?: Record<number, MatchCall>; onMatch?: (id: number, call: MatchCall | null) => void;
   c: Case; rows: Row[]; ctx: Context; prior: string; current: string; selected: number | null;
   /** The lesion and the call the next-step guide is asking for. On a phone its buttons are in the bar at the bottom, so they are not repeated here. */
   asking?: { id: number; what: "outline" | "decide" } | null;
@@ -137,6 +175,8 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outl
   ].filter((g) => g.rows.length);
   // The lesion whose detail was last brought into view, so it is scrolled to once, not on every render.
   const shownFor = useRef<number | null>(null);
+  const checkOf = new Map(checks.map((k) => [k.id, k]));
+  const openChecks = checks.filter((k) => !matchCalls[k.id] && rows.some((r) => r.id === k.id));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-4 pb-2 pt-3.5">
@@ -150,6 +190,13 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outl
             return n ? <li key={ch} className="inline-flex items-center gap-1 text-[12.5px] text-ink-2"><Glyph change={ch} size={11} /><span className="tnum font-semibold text-ink">{n}</span>{CHANGE[ch].word.toLowerCase()}</li> : null;
           })}
         </ul>
+        {checks.length ? (
+          <button className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] font-medium ring-1 ${openChecks.length ? "bg-larger/10 text-larger ring-larger/40 hover:bg-larger/15" : "bg-ice/10 text-ice-ink ring-ice/35"}`}
+            onClick={() => onSelect((openChecks[0] ?? checks[0]).id)} title="Matches the rule made that are not plain one-to-one overlap: a split, a merge, or outlines that do not overlap">
+            <Link2 size={13} aria-hidden />
+            {openChecks.length ? `${openChecks.length} lesion match${openChecks.length === 1 ? "" : "es"} to check` : `${checks.length} lesion match${checks.length === 1 ? "" : "es"} checked`}
+          </button>
+        ) : null}
       </div>
       <div className="scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {groups.map((g) => (
@@ -160,6 +207,7 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outl
                 const on = selected === r.id, m = CHANGE[r.change], e = r.current ?? r.prior!, d = decisions[r.id], o = outlines[r.id]?.call ?? null;
                 const called = r.needsAccount && (d || o);
                 const notes = on ? cautions(r, ctx) : [];
+                const mk = checkOf.get(r.id), mc = mk ? matchCalls[r.id] : undefined;
                 return (
                   <li key={r.id} className="max-lg:scroll-mb-[190px] max-lg:scroll-mt-[250px]">
                     <button onClick={() => onSelect(r.id)} aria-expanded={on} className={`grid w-full grid-cols-[18px_34px_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-2 py-1.5 text-left ${on ? "bg-glass-2 ring-1 ring-edge-strong" : "hover:bg-glass"}`}>
@@ -167,7 +215,7 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outl
                       <span className="tnum text-[13px] font-semibold">{r.label}</span>
                       <span className="min-w-0">
                         <span className={`block truncate text-[13px] font-medium ${called ? "text-ice-ink" : m.text}`}>{called ? <><CheckIcon size={12} className="mr-1 inline-block align-[-1px]" aria-hidden />{statusWord(r, d, false, o)}</> : <>{m.word}{r.pct != null && r.change !== "stable" ? <span className="tnum"> {r.pct > 0 ? "+" : ""}{r.pct}%</span> : null}</>}</span>
-                        <span className="tnum block truncate text-[12px] text-ink-3">{r.prior ? fmtMm(r.prior.diameter_mm) : "absent"} to {r.current ? fmtMm(r.current.diameter_mm) : "absent"}, {e.side}</span>
+                        <span className="tnum block truncate text-[12px] text-ink-3">{r.prior ? fmtMm(r.prior.diameter_mm) : "absent"} to {r.current ? fmtMm(r.current.diameter_mm) : "absent"}, {e.side}{mk ? <span className={mc ? "text-ice-ink" : "text-larger"}> · {mc ? "match checked" : "check match"}</span> : null}</span>
                       </span>
                       <Spark row={r} c={c} prior={prior} current={current} />
                     </button>
@@ -179,6 +227,25 @@ export function Ledger({ c, rows, ctx, prior, current, selected, decisions, outl
                         {notes.map((n) => (
                           <p key={n} className="mt-1.5 flex gap-1.5 text-[12.5px] leading-snug text-ink"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />{n}</p>
                         ))}
+                        {mk ? (
+                          <div className="mt-2.5 rounded-lg bg-larger/[0.07] px-2.5 py-2 ring-1 ring-larger/30" role="group" aria-label={`Check the match of ${r.label}`}>
+                            <p className="flex items-center gap-1.5 text-[12px] font-semibold text-larger"><Link2 size={13} aria-hidden />Check the match · {mk.title.toLowerCase()}</p>
+                            <p className="mt-1 text-[12.5px] leading-snug text-ink">{mk.facts}</p>
+                            {mc ? (
+                              <p className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px] text-ice-ink">
+                                <span className="inline-flex items-center gap-1.5"><CheckIcon size={14} aria-hidden />Your answer: {mk.words[mc].toLowerCase()}</span>
+                                <button className="btn btn-quiet h-7 px-2 text-[12px]" onClick={() => onMatch?.(r.id, null)}>Undo</button>
+                              </p>
+                            ) : (
+                              <>
+                                <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{mk.question}</p>
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {MATCH_CALLS.map((call) => <button key={call} className="btn h-8" onClick={() => onMatch?.(r.id, call)}>{mk.words[call]}</button>)}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        ) : null}
                         {onLookBack && r.current && (r.change === "new" || r.change === "reappeared") ? (
                           <button className="btn mt-2.5 h-8 w-full justify-start" onClick={() => onLookBack(r.id)}><History size={14} aria-hidden />Look back: when did it first show?</button>
                         ) : null}

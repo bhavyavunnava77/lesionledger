@@ -19,6 +19,10 @@ const eslintConfig = defineConfig([
     "webdata/**",
     "data/**",
     "results/**",
+    // The competition film: its own package, with its own dependencies (video/README.md).
+    "video/**",
+    // The stage deck's build tooling (CommonJS, run by hand: docs/deck/build.js).
+    "docs/deck/**",
   ]),
 ]);
 

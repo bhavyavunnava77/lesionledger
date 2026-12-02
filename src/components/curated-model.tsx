@@ -49,7 +49,7 @@ function Chart({ dots, of }: { dots: Dot[]; of: number }) {
                   </>
                 ) : null}
                 <span
-                  className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${yours ? "h-4 w-4 bg-ice shadow-[0_0_0_3px_var(--color-room)]" : d.role === "best" ? "h-3 w-3 bg-room ring-2 ring-ink-2" : "h-3 w-3 bg-ink-2"}`}
+                  className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${yours ? "h-4 w-4 bg-ice shadow-[0_0_0_3px_var(--color-room)]" : d.role === "vetted" ? "h-3 w-3 bg-ice/70" : d.role === "best" ? "h-3 w-3 bg-room ring-2 ring-ink-2" : "h-3 w-3 bg-ink-2"}`}
                   style={{ left: pct(d.outlined) }}
                 />
               </span>
@@ -66,7 +66,7 @@ function Chart({ dots, of }: { dots: Dot[]; of: number }) {
         </span>
         <span /><span />
       </div>
-      <p className="mt-2 text-[12px] leading-snug text-ink-3">Of {of} small foci in your outlines that had nothing of yours within 3 mm on the scan before. The bar around each dot is its 95% range when patients are resampled; the hollow ring on your row is where it started. An extra mark is one you did not make.</p>
+      <p className="mt-2 text-[12px] leading-snug text-ink-3">Of {of} small foci in your outlines with nothing of yours within 3 mm on the scan before. Bar: 95% range over patients. Ring: where it started. Extra mark: one you did not make.</p>
       <div className="sr-only"><table>
         <caption>Small new foci outlined, 2 to under 5 mm, of {of}, on patients each version never saw</caption>
         <thead><tr><th scope="col">Model</th><th scope="col">Outlined</th><th scope="col">95% range over patients</th><th scope="col">Marks you did not make, per scan</th></tr></thead>
@@ -108,9 +108,9 @@ function Panel({ v }: { v: ReaderModelView }) {
               <h3 className="text-[13px] font-medium text-ink-3">The gate</h3>
               <ul className="mt-2 divide-y divide-edge rounded-xl bg-black/25 ring-1 ring-edge">
                 {v.verdicts.map((x) => (
-                  <li key={x.against} className="grid gap-1 px-3.5 py-2.5 sm:grid-cols-[112px_1fr] sm:gap-3">
+                  <li key={`${x.what} ${x.against}`} className="grid gap-1 px-3.5 py-2.5 sm:grid-cols-[112px_1fr] sm:gap-3">
                     <span className={`text-[13.5px] font-semibold ${VERDICT[x.word] ?? "text-ink-2"}`}>{x.word}</span>
-                    <span className="text-[13.5px] leading-snug text-ink-2"><span className="text-ink">Against {x.against}.</span> {x.plain}</span>
+                    <span className="text-[13.5px] leading-snug text-ink-2"><span className="text-ink">{x.what}, against {x.against}.</span> {x.plain}</span>
                   </li>
                 ))}
               </ul>
@@ -143,7 +143,17 @@ function Panel({ v }: { v: ReaderModelView }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[12px] leading-snug text-ink-3">How strongly each expert&apos;s mark sways your mixture toward keeping a region: the router&apos;s weights for that expert, summed, learned from the outlines you kept. Left of the line, it discounts that expert; near zero, its mark adds little the others do not.</p>
+              <p className="mt-2 text-[12px] leading-snug text-ink-3">How strongly each model&apos;s mark sways your mixture, learned from the outlines you kept. Left of the line, it is discounted.</p>
+            </section>
+          ) : null}
+
+          {v.secondLook ? (
+            <section aria-label="Second look">
+              <h3 className="text-[13px] font-medium text-ink-3">Second look: what it marks alone</h3>
+              <p className="mt-1.5 text-[13.5px] leading-snug text-ink-2">
+                <span className="tnum font-semibold text-ink">{v.secondLook.questions} spots</span> no other model marked. You had outlined <span className="tnum text-ink">{v.secondLook.outlined}</span> of them; <span className="tnum text-ink">{v.secondLook.not}</span> you had not.
+              </p>
+              <p className="mt-1 text-[12px] leading-snug text-ink-3">Held back from the vetted outline and listed as questions for you. A screen that asks them one by one is not built yet.</p>
             </section>
           ) : null}
 
@@ -165,7 +175,7 @@ function Panel({ v }: { v: ReaderModelView }) {
         </details>
       ) : null}
       <p className="mt-4 max-w-[80ch] text-[12.5px] leading-relaxed text-ink-3">
-        Trained on your corrections, it agrees with you by construction. It can outline your cases the way you would, and show where you and the shared model part ways. It is never shown to you, or to anyone, as an independent second reader.
+        Trained on your corrections, it agrees with you by construction. It is never shown to you, or to anyone, as an independent second reader.
       </p>
     </>
   );

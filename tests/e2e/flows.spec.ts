@@ -13,7 +13,12 @@ test("the site opens on lesion identity, with figures read from the cohort count
   await expect(page.getByText(/patterns in annotations, not counts of lesions a radiologist missed/)).toBeVisible();
   // The model is named on the site only when a real run is on record (docs/model_run.json).
   await expect(page.getByText(/^(AURORA · research model|QTIM Brain-Mets-Seg · not run)$/)).toBeVisible();
-  await expect(page.getByText(/It does not find lesions/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI in the loop. The radiologist in charge." })).toBeVisible();
+  await expect(page.getByText("Research prototype on public, de-identified scans. Not a medical device.")).toBeVisible();
+  // Keyboard shortcuts are a closed list at the foot; the limits are in the README, not on this page.
+  await expect(page.getByText("Keyboard shortcuts")).toBeVisible();
+  await expect(page.getByText(/What it does not do/)).toHaveCount(0);
+  await expect(page.getByText(/You commit first/)).toHaveCount(0);
   await page.getByRole("link", { name: "Open the workstation" }).first().click();
   // The address changes once the workstation is ready; a development server compiling it cold can take longer than 5 s.
   await expect(page).toHaveURL(/\/case\/BMETS0105/, { timeout: 30_000 });
@@ -402,7 +407,7 @@ test("study mode: a reader's list fixes each read's arm; 'shown' opens with the 
     await page.goto(`/case/BMETS0105?scans=01-02&arm=${a}`);
     await page.evaluate(() => localStorage.clear()); // each arm starts from an empty read
     await page.goto(`/case/BMETS0105?scans=01-02&arm=${a}`);
-    await expect(page.getByRole("link", { name: a === "shown" ? "Study read · Models shown from the start" : "Study read · Models hidden until your calls" })).toBeVisible();
+    await expect(page.getByRole("link", { name: a === "shown" ? "Study read · Models shown from the start" : "Study read · Models hidden until your calls" })).toBeVisible({ timeout: 30_000 }); // the reading screen has just been opened: a busy machine can take longer than 5 s
     await page.getByRole("button", { name: /Show L17 on the scans/ }).click();
     const models = page.getByRole("group", { name: "The models, after your calls" });
     if (a === "shown") {
@@ -450,7 +455,7 @@ test("T1 before contrast is one key away, and FLAIR and contrast T1 come back", 
   await expect(page.getByText(/^T1\+C · /).first()).toBeVisible();
 });
 
-test("a clearly new 11 mm lesion is found on the melanoma case", async ({ page }) => {
+test("an 11 mm lesion outlined for the first time is flagged on the melanoma case", async ({ page }) => {
   await page.goto("/case/BMETS0232");
   await page.getByRole("button", { name: /Show L\d+ on the scans/ }).click();
   await expect(page.getByText(/absent to 11 mm, left/)).toBeVisible();
@@ -460,7 +465,7 @@ test("a clearly new 11 mm lesion is found on the melanoma case", async ({ page }
 test("look back: the reader marks an earlier scan, changes their mind, and the draft follows", async ({ page }) => {
   test.setTimeout(150_000); // the longest flow here (two scans loaded twice, marks, a change of mind): about 45 s on a quiet machine
   await page.goto("/case/BMETS0232");
-  await page.getByRole("button", { name: /Scan 4/ }).click();
+  await page.getByRole("button", { name: "Read scan 4 against scan 3" }).click();
   await page.getByRole("button", { name: /Show L\d+ on the scans/ }).click();
   await page.getByRole("button", { name: /Look back/ }).click();
   await expect(page.getByRole("heading", { name: "When did L1 first show?" })).toBeVisible();
@@ -469,7 +474,7 @@ test("look back: the reader marks an earlier scan, changes their mind, and the d
   await expect(page.getByText(/a pattern in the annotations, not a count of missed lesions/)).toBeVisible();
   // The only annotation on screen is on the current scan, and it says whose it is.
   await expect(page.getByText("Expert annotation · UCSD", { exact: true })).toHaveCount(1);
-  // Nothing can be revealed, and no earlier scan chosen, before the reader commits.
+  // Nothing can be revealed, and no earlier scan chosen, before the reader has given a reading.
   await expect(page.getByRole("button", { name: "Reveal expert annotations" })).toBeDisabled();
   await expect(page.getByRole("radio", { name: /Visible on an earlier scan/ })).toBeDisabled();
 
@@ -649,7 +654,7 @@ test("research models are second readers: hidden until the reader has decided, t
   await page.goto("/case/BMETS0232");
   // The source tag names the model only because a run is on record.
   await expect(page.getByText(`${first.model} · research model`, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Scan 4/ }).first().click(); // the lesion that came back
+  await page.getByRole("button", { name: "Read scan 4 against scan 3" }).first().click(); // the lesion that came back
   await page.getByRole("button", { name: "Second reader" }).click();
   const dialog = page.getByRole("dialog", { name: "Second reader" });
   await expect(dialog.getByRole("status")).toContainText("Finish your own read first: 1 change still to decide.");
@@ -670,10 +675,14 @@ test("research models are second readers: hidden until the reader has decided, t
     const split = labels.filter((l) => hit(first, l) !== hit(second, l));
     await expect(dialog.getByText(new RegExp(`The models disagree on ${split.length} of ${labels.length} lesions?`))).toBeVisible();
     if (split.length) await expect(dialog.getByRole("listitem").filter({ hasText: /^L\d+/ }).first()).toContainText(split[0]);
+    // Opened after the read, every model's outline is already on the image; each can be hidden and drawn again.
+    await dialog.getByRole("button", { name: `Hide ${second.model}'s outline` }).click();
+    await expect(dialog.getByRole("button", { name: `Draw ${second.model}'s outline on the current scan` })).toHaveAttribute("aria-pressed", "false");
     await dialog.getByRole("button", { name: `Draw ${second.model}'s outline on the current scan` }).click();
-    await expect(dialog.getByRole("button", { name: `Hide ${second.model}'s outline` })).toBeVisible();
   }
-  await dialog.getByRole("button", { name: second ? `Draw ${first.model}'s outline on the current scan` : /Draw the model's outline/ }).click();
+  await expect(dialog.getByRole("button", { name: second ? `Hide ${first.model}'s outline` : /Hide the model's outline/ })).toHaveAttribute("aria-pressed", "true");
+  // The panel sits in the ledger's place: both images stay in view beside it.
+  await expect(page.locator(".well").nth(1).locator("canvas").first()).toBeInViewport();
   // A call on one of the first model's extra marks, if it made any.
   const extra = first.lesions.find((x: { status: string }) => x.status === "model_only");
   if (extra) await dialog.getByRole("group", { name: new RegExp(`Your call on ${extra.lesion}`) }).getByRole("button", { name: "Not a lesion" }).click();
@@ -836,15 +845,180 @@ test("a reader's own summary adds up their records in the browser", async ({ pag
   expect(sent).toEqual([]);
 });
 
+test("every demo patient opens with both scans on screen and a draft to check", async ({ page }) => {
+  test.setTimeout(150_000);
+  for (const id of ["BMETS0099", "BMETS0105", "BMETS0224", "BMETS0232", "BMETS0245"]) {
+    await page.goto(`/case/${id}`);
+    // Both images loaded: each well shows its scale bar. One patient's volumes are 10 MB each;
+    // they once failed to open in a browser that could not cache a file that size.
+    await expect(page.getByLabel(/^Scale bar:/), id).toHaveCount(2, { timeout: 60_000 });
+    await expect(page.getByText("This scan could not be loaded"), id).toHaveCount(0);
+    await expect(page.getByText("No draft yet"), id).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: /draft/i }), id).toHaveText(/change(s)? not in the draft/);
+  }
+});
+
+test("a large volume is never offered to the browser's cache, and a small file still is", async ({ request }) => {
+  const big = await request.get("/data/ucsd/BMETS0224/04_t1c.nii.gz");
+  expect(big.status()).toBe(200);
+  expect(big.headers()["cache-control"]).toBe("no-store");
+  expect(big.headers().etag).toBeUndefined();
+  const small = await request.get("/data/ucsd/BMETS0105/case.json");
+  expect(small.headers()["cache-control"]).toBe("no-cache");
+  expect(small.headers().etag).toBeTruthy();
+});
+
+test("lesion matches the rule cannot settle go to the reader: a split and a weak match are asked, answered and recorded", async ({ page, request }) => {
+  // Needs scripts/match_quality.py to have run on this computer's copy of the case.
+  const quality = await request.get("/data/ucsd/BMETS0105/matches.json");
+  test.skip(quality.status() !== 200, "no match-quality record on this computer's copy of the case");
+  const listed: { lesion: number; kind: string }[] = (await quality.json()).pairs["01-02"];
+  expect(listed.map((x) => x.kind)).toContain("split");
+  await page.goto("/case/BMETS0105");
+  const ledger = page.getByRole("complementary", { name: "Lesion ledger" });
+  // The ledger says how many matches are waiting, and one click opens the first.
+  await ledger.getByRole("button", { name: `${listed.length} lesion matches to check` }).click();
+  const split = listed.find((x) => x.kind === "split")!;
+  const ask = ledger.getByRole("group", { name: `Check the match of L${split.lesion}` });
+  await expect(ask).toContainText("Outlined as one lesion on scan 1 and as 2 separate parts on scan 2.");
+  await expect(ask).toContainText("The matching rule keeps them as one lesion. Is it one lesion?");
+  await ask.getByRole("button", { name: "Separate lesions" }).click();
+  await expect(ask).toContainText("Your answer: separate lesions");
+  await expect(ledger.getByRole("button", { name: new RegExp(`^L${split.lesion} .*match checked`) })).toBeVisible();
+  // The answer does not renumber the ledger: the lesion keeps its line and its label.
+  await expect(ledger.getByRole("button", { name: `${listed.length - 1} lesion match${listed.length - 1 === 1 ? "" : "es"} to check` })).toBeVisible();
+  // It leaves in the review record, with the facts the question was asked on.
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const [record] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog", { name: "Export" }).getByRole("button", { name: "Download review record" }).click()]);
+  const review = JSON.parse(readFileSync(await record.path(), "utf8"));
+  expect(review.match_checks).toHaveLength(listed.length);
+  expect(review.match_checks.find((m: { lesion: string }) => m.lesion === `L${split.lesion}`)).toMatchObject({ kind: "split", prior_parts: 1, current_parts: 2, rule_joined_them: true, reader_call: "separate" });
+  expect(review.match_checks.filter((m: { reader_call: string | null }) => m.reader_call === null)).toHaveLength(listed.length - 1);
+  await page.keyboard.press("Escape");
+  // An undone answer is a question again.
+  await ask.getByRole("button", { name: "Undo" }).click();
+  await expect(ask.getByRole("button", { name: "One lesion" })).toBeVisible();
+});
+
+test("the archive panel: Send to PACS waits for the review, and every line is what the archive answered, failures included", async ({ page, isMobile }) => {
+  test.skip(Boolean(isMobile), "the archive panel is opened from the reading station's toolbar");
+  // This app's own server is answered here, so the shared archive is not touched by the test. The
+  // server side of the panel is tested over real HTTP in tests/integration/pacs.test.ts.
+  const asked: string[] = [];
+  let holdsSource = false, stored = false, sendStatus = 200;
+  const call = (service: string, request: string, status = 200) => ({ service, request, status, ms: 12, note: "" });
+  await page.route("**/api/pacs", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { archive: "archive.test", connected: true, why: null } });
+    const { action } = route.request().postDataJSON() as { action: string };
+    asked.push(action);
+    if (action === "status") return route.fulfill({ json: { ok: true, detail: "The archive answered the query.", calls: [call("QIDO-RS", "GET /studies?limit=1")] } });
+    if (action === "look") return route.fulfill({ json: { ok: true, detail: `${holdsSource ? 1 : 0} studies for BMETS0105 on the archive.`, studies: holdsSource ? [{ uid: "1.2.3.44556677", modalities: stored ? ["MR", "SEG", "SR"] : ["MR"], series: stored ? 3 : 1, instances: stored ? 221 : 219, isThisScan: true }] : [], series: [], source: holdsSource, outlines: stored, report: stored, expectedImages: 219, calls: [call("QIDO-RS", "GET /studies?PatientID=BMETS0105")] } });
+    if (action === "send-source") { holdsSource = true; return route.fulfill({ json: { ok: true, detail: "The archive stored 219 of 219 objects.", calls: [call("STOW-RS", "POST /studies (219 source images)")] } }); }
+    if (action === "send") {
+      if (sendStatus !== 200) return route.fulfill({ json: { ok: false, detail: "The archive answered 503. Nothing is known to be stored.", calls: [call("STOW-RS", "POST /studies (SEG and SR)", 503)] } });
+      stored = true;
+      return route.fulfill({ json: { ok: true, detail: "The archive stored 2 of 2 objects.", calls: [call("STOW-RS", "POST /studies (SEG and SR)")] } });
+    }
+    if (action === "verify") return route.fulfill({ json: stored
+      ? { ok: true, detail: "Round trip verified: what the archive returns is what was sent, and it points at images the archive holds.", checks: [{ name: "Identifiers", ok: true, detail: "Study …44556677." }, { name: "Segmentation data", ok: true, detail: "Retrieved 163,480 bytes, byte-identical to the file that was sent." }], calls: [call("WADO-RS", "GET /studies/…/instances/…")] }
+      : { ok: false, detail: "The archive does not hold the outlines and the report of this scan.", checks: [{ name: "Objects on the archive", ok: false, detail: "Outlines: not found (answer 404)." }], calls: [call("WADO-RS", "GET /studies/…/metadata", 404)] } });
+    return route.fulfill({ json: { ok: false, detail: "Unknown action.", calls: [] } });
+  });
+
+  await page.goto("/case/BMETS0105");
+  await page.getByRole("button", { name: "PACS", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "PACS" });
+  const row = (name: string) => panel.getByRole("listitem", { name, exact: true });
+  // On opening it asks the archive twice (is it there, what does it hold) and nothing else.
+  await expect(row("Connection").getByRole("status")).toHaveText("The archive answered the query.");
+  await expect(row("Query").getByRole("status")).toHaveText("0 studies for BMETS0105 on the archive.");
+  expect(asked).toEqual(["status", "look"]);
+  // Before the review, and before the archive holds the examination, nothing can be sent.
+  const send = row("Send to PACS").getByRole("button", { name: "Send to PACS" });
+  await expect(send).toBeDisabled();
+  await expect(row("Send to PACS")).toContainText("Finish the review first: 1 change still to decide.");
+  await expect(row("Source examination")).toContainText("The archive does not hold this examination yet.");
+  // A verification with nothing on the archive fails in words, with the status the archive gave.
+  await row("Round trip").getByRole("button", { name: "Verify" }).click();
+  await expect(row("Round trip").getByRole("status")).toHaveText("The archive does not hold the outlines and the report of this scan.");
+  await expect(panel.getByRole("list", { name: "Server responses" })).toContainText("404");
+  await row("Source examination").getByRole("button", { name: "Put it on the archive" }).click();
+  await expect(row("Source examination").getByRole("status")).toHaveText("The archive stored 219 of 219 objects.");
+  await expect(send).toBeDisabled(); // the examination is there now; the review is still open
+  await page.keyboard.press("Escape");
+
+  // The review, then the guide offers the send.
+  await page.getByRole("button", { name: /Show L17 on the scans/ }).click();
+  await page.getByRole("button", { name: "Accept outline" }).click();
+  await page.getByRole("button", { name: "Uncertain", exact: true }).click(); // decided, and not an accepted finding: no FHIR finding follows
+  const guide = page.getByRole("region", { name: "Next step" }).filter({ visible: true });
+  await guide.getByRole("button", { name: "Add to the draft" }).click();
+  await guide.getByRole("button", { name: "Send to PACS" }).click();
+  await expect(send).toBeEnabled();
+  // A refusal by the archive is shown as a refusal, and nothing is verified after it.
+  sendStatus = 503;
+  asked.length = 0;
+  await send.click();
+  await expect(row("Send to PACS").getByRole("status")).toHaveText("The archive answered 503. Nothing is known to be stored.");
+  expect(asked).toEqual(["send"]);
+  // Sent again and stored: the panel asks the archive what it holds and verifies by retrieving.
+  sendStatus = 200;
+  await send.click();
+  await expect(row("Send to PACS").getByRole("status")).toHaveText("The archive stored 2 of 2 objects.");
+  await expect(row("Round trip").getByRole("status")).toHaveText(/^Round trip verified/);
+  await expect(row("Round trip")).toContainText("Segmentation data. Retrieved 163,480 bytes, byte-identical to the file that was sent.");
+  await expect(row("Query")).toContainText("MR, SEG, SR · 3 series, 221 objects · this scan");
+  expect(asked).toEqual(["send", "send", "look", "verify"]);
+  // No FHIR server is behind this archive, so no FHIR line is claimed.
+  await expect(panel.getByText(/FHIR/)).toHaveCount(0);
+});
+
+test("the scan picker: a choice of comparisons, the one on screen lit, and the prior can be any earlier scan", async ({ page }) => {
+  await page.goto("/case/BMETS0232");
+  const rail = page.getByRole("group", { name: "Scans to compare" });
+  const pick = (current: number, prior: number) => rail.getByRole("button", { name: `Read scan ${current} against scan ${prior}` });
+  // As the case opens: each scan against the one before it, and scan 2 against scan 1 is on screen.
+  await expect(rail.getByRole("button")).toHaveCount(3);
+  await expect(pick(2, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(2, 1)).toHaveText(/Scan 1\s*2\s*first to 4 mo/);
+  await expect(pick(4, 3)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".well").first()).toContainText("Prior scan 1");
+  await expect(page.locator(".well").nth(1)).toContainText("Current scan 2");
+  // With one earlier scan there is nothing to choose: the prior image carries plain text.
+  await expect(page.getByLabel("Prior scan to compare with")).toHaveCount(0);
+  // One click picks a comparison.
+  await pick(4, 3).click();
+  await expect(pick(4, 3)).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(2, 1)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".well").nth(1)).toContainText("Current scan 4");
+  // Now there is a choice of prior, and it sits on the prior image itself.
+  const prior = page.getByLabel("Prior scan to compare with");
+  await expect(prior).toHaveValue("03");
+  await expect(prior.getByRole("option")).toHaveText(["scan 1 · first scan", "scan 2 · month 4", "scan 3 · month 6"]);
+  // Any other prior becomes one more choice in the picker, so it always says what the two images are.
+  await prior.selectOption("01");
+  await expect(rail.getByRole("button")).toHaveCount(4);
+  await expect(pick(4, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(4, 1)).toHaveText(/Scan 1\s*4\s*first to 10 mo/);
+  await expect(pick(4, 3)).toHaveAttribute("aria-pressed", "false");
+  // Back to a scan against the one before it: the extra choice is gone.
+  await pick(3, 2).click();
+  await expect(rail.getByRole("button")).toHaveCount(3);
+  await expect(pick(3, 2)).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a radiologist's own curated model: what their corrections changed, the gate's answer, the next training, and never on the shared models page", async ({ page }) => {
   await page.goto("/reader");
   const panel = page.getByRole("region", { name: /^Your curated model/ });
   test.skip(!(await panel.count()), "no reader's model on this computer (the retraining loop's records are not here)");
   await expect(panel.getByText(/^Your corrections moved it from \d+ to \d+ of \d+ small new foci\.$/)).toBeVisible();
-  await expect(panel.getByText(/^Candidate · (held back by the gate|passed, waiting for a signature)$/)).toBeVisible();
+  await expect(panel.getByText(/^Candidate · (held back by the gate|passed, waiting for a signature|passes vetted, waiting for a signature)$/)).toBeVisible();
   // the gate's answers, each from its numbers, against where it started and against the best published model
-  await expect(panel.getByText(/^Against nnU-Net BraTS 2024\.$/)).toBeVisible();
-  await expect(panel.getByText(/^Against QTIM Brain-Mets-Seg\.$/)).toBeVisible();
+  await expect(panel.getByText(/^As trained, against nnU-Net BraTS 2024\.$/)).toBeVisible();
+  await expect(panel.getByText(/^As trained, against QTIM Brain-Mets-Seg\.$/)).toBeVisible();
+  // Vetted: the marks it makes alone are held back and counted as questions for the reader.
+  await expect(panel.getByText(/^Vetted, against nnU-Net BraTS 2024\.$/)).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Second look" })).toContainText(/\d+ spots no other model marked\. You had outlined \d+ of them; \d+ you had not\./);
   await expect(panel.getByRole("progressbar")).toHaveCount(2);
   await expect(panel.getByText(/agrees with you by construction/)).toBeVisible();
   await expect(panel.getByText(/never shown to you, or to anyone, as an independent second reader/)).toBeVisible();
@@ -857,7 +1031,7 @@ test("a radiologist's own curated model: what their corrections changed, the gat
   await expect(page.getByText(/^curated-/)).toHaveCount(0);
 });
 
-test("stage rehearsal: commit, then reveal, in the order the five minutes are told", async ({ page, request, context, isMobile }) => {
+test("stage rehearsal: the reader's calls, then the models, in the order the five minutes are told", async ({ page, request, context, isMobile }) => {
   test.skip(Boolean(isMobile), "the stage demo runs on a laptop");
   const ran = await request.get("/data/ucsd/BMETS0232/04_model.json");
   test.skip(ran.status() !== 200, "no model has run on this computer's copy of the case");
@@ -867,10 +1041,10 @@ test("stage rehearsal: commit, then reveal, in the order the five minutes are to
 
   // 0:00  The case is open on scan 4. The lesion reads as new against the last scan.
   await page.goto("/case/BMETS0232");
-  await page.getByRole("button", { name: /Scan 4/ }).click();
+  await page.getByRole("button", { name: "Read scan 4 against scan 3" }).click();
   await expect(page.getByRole("status").filter({ hasText: /draft/i })).toHaveText("1 change not in the draft");
 
-  // Before the reader commits, nothing is given away: no model, no earlier outline.
+  // Before the reader's call, nothing is given away: no model, no earlier outline.
   await page.getByRole("button", { name: "Second reader" }).click();
   const models = page.getByRole("dialog", { name: "Second reader" });
   await expect(models.getByRole("status")).toContainText("Finish your own read first");
@@ -889,7 +1063,7 @@ test("stage rehearsal: commit, then reveal, in the order the five minutes are to
   await page.getByRole("radio", { name: /Visible on an earlier scan/ }).click();
   await expect(page.getByText(/^Recurrent 6\.1 mm enhancing focus on the right .* not seen on the prior examination\. Radiation was given since it was first seen/)).toBeVisible();
   await page.getByRole("button", { name: "Use in the draft" }).click();
-  // The reader has committed. Now the tool shows what the expert outlined.
+  // The reader's call is in. Now the tool shows what the expert outlined.
   await page.getByRole("button", { name: "Reveal expert annotations" }).click();
   await expect(page.getByRole("status").filter({ hasText: /draft/i })).toHaveText("Draft accounts for every change");
   await page.keyboard.press("Escape");
@@ -1015,4 +1189,64 @@ test("personalisation end to end, with explicitly synthetic reader edits: save, 
   } finally {
     rmSync(`results/corrections/${reader}`, { recursive: true, force: true });
   }
+});
+
+test("on a phone the two scans keep their size: switching the comparison does not grow them, and they are on the first screen", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "the reading station sizes the scans from the window");
+  await page.goto("/case/BMETS0232");
+  const heights = () => page.locator(".well").evaluateAll((ws) => ws.map((w) => Math.round(w.getBoundingClientRect().height)));
+  const ready = () => expect(page.getByText("Loading scan")).toHaveCount(0, { timeout: 30_000 });
+  await ready();
+  const first = await heights();
+  expect(first).toHaveLength(2);
+  // The viewer sizes its canvas in device pixels; a pane without a height of its own took that
+  // size as its height, and so grew by the screen's pixel density at every change of scans.
+  for (const [current, prior] of [[4, 3], [2, 1], [3, 2]]) {
+    await page.getByRole("button", { name: `Read scan ${current} against scan ${prior}` }).click();
+    await page.waitForTimeout(600);
+    await ready();
+    expect(await heights()).toEqual(first);
+  }
+  for (const h of first) expect(h).toBeLessThanOrEqual(320);
+  // Above the step bar at the bottom of the screen, without scrolling.
+  await page.evaluate(() => scrollTo(0, 0));
+  const top = await page.locator(".well").first().evaluate((w) => w.getBoundingClientRect().top);
+  expect(top).toBeLessThan((page.viewportSize()?.height ?? 800) * 0.6);
+  // And the page never scrolls sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("the choice of scans is shown whole in a narrow window: the views move to the line below, and nothing has to be scrolled to", async ({ page, isMobile }) => {
+  test.skip(Boolean(isMobile), "a phone wraps the header item by item");
+  for (const width of [1100, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto("/case/BMETS0105");
+    const rail = page.getByRole("group", { name: "Scans to compare" });
+    await expect(rail.getByRole("button")).toHaveCount(3);
+    // Every comparison is inside the strip's visible width, and inside the window.
+    const fit = await rail.evaluate((el) => { const box = el.parentElement!; const last = el.querySelector("button:last-of-type")!.getBoundingClientRect(); return { scrolls: box.scrollWidth > box.clientWidth + 1, right: last.right, window: innerWidth }; });
+    expect(fit.scrolls).toBe(false);
+    expect(fit.right).toBeLessThanOrEqual(fit.window);
+    await expect(page.getByRole("navigation", { name: "Views of this patient" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test("a slow connection: each pane shows a picture of its slice at once, the scan takes its place, and the mark goes home", async ({ page }) => {
+  // Hold the two image volumes back, as a slow connection would.
+  await page.route(/_t1c\.nii\.gz$/, async (route) => { await new Promise((ok) => setTimeout(ok, 3000)); await route.continue(); });
+  await page.goto("/case/BMETS0232");
+  const previews = page.locator(".well img[data-preview]");
+  await expect(previews).toHaveCount(2);
+  // The pictures are real images of the slice (not broken), drawn inside their panes.
+  await expect.poll(() => previews.evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  for (const src of await previews.evaluateAll((imgs) => imgs.map((i) => i.getAttribute("src") ?? ""))) expect(src).toMatch(/^\/api\/slice\?case=BMETS0232&scan=0[12]&/);
+  await expect(page.getByText(/Loading scan/).first()).toBeVisible();
+  // Once the scans are in, the pictures are gone and the viewer is what is on screen.
+  await expect(page.getByText(/Loading scan/)).toHaveCount(0, { timeout: 30_000 });
+  await expect(previews).toHaveCount(0);
+  // The mark at the top left is the way home.
+  await page.getByRole("link", { name: "LesionLedger, home" }).click();
+  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /every lesion gets an identity/i })).toBeVisible();
 });

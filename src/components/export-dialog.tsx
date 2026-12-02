@@ -10,6 +10,7 @@ import type { Lookback } from "@/lib/domain/lookback";
 import { accepted, fhirBundle, reviewRecord } from "@/lib/domain/exports";
 import { scanOf, type Standards } from "@/lib/domain/standards";
 import { fmtSeconds, type Reading } from "@/lib/domain/timing";
+import type { MatchCall } from "@/lib/domain/matches";
 
 // What leaves the workstation for other systems: the findings the reader accepted, the
 // reader's decisions on each outline, and the standard files for the current scan.
@@ -23,6 +24,8 @@ type Props = {
   second: { models: ModelScan[]; calls: Record<string, ModelCall> } | null;
   /** The study arm, when this is a study read. */
   study?: { arm: "hidden" | "shown" } | null;
+  /** The reader's answers on the matches the ledger asked them to check, by lesion. */
+  matchCalls?: Record<number, MatchCall>;
 };
 
 function save(name: string, data: unknown) {
@@ -34,7 +37,7 @@ function save(name: string, data: unknown) {
 
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
-export function ExportDialog({ c, standards, prior, current, rows, decisions, outlines, lookbacks, draft, draftComplete, outlineSource, reader, onReader, reading, second, study, onClose }: Props) {
+export function ExportDialog({ c, standards, prior, current, rows, decisions, outlines, lookbacks, draft, draftComplete, outlineSource, reader, onReader, reading, second, study, matchCalls, onClose }: Props) {
   // Read once, when the dialog opens: the time on this pair of scans so far.
   const [spent] = useState(() => reading().seconds);
   const [connected, setConnected] = useState<boolean | null>(null);
@@ -62,7 +65,8 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, ou
       ].filter(Boolean).join(" ")))
       .catch(() => setBack("The read-back did not go through."));
   };
-  const decided = rows.filter((r) => decisions[r.id] || outlines?.[r.id]).length;
+  const matched = Object.keys(matchCalls ?? {}).length;
+  const decided = rows.filter((r) => decisions[r.id] || outlines?.[r.id]).length + matched;
   const base = `${c.id}_scan${Number(current)}`;
 
   useEffect(() => {
@@ -145,7 +149,7 @@ export function ExportDialog({ c, standards, prior, current, rows, decisions, ou
                 <label className="flex items-center gap-2 text-[13px] text-ink-2">Reader label
                   <input value={reader} onChange={(e) => onReader(e.target.value)} maxLength={60} placeholder="for example Reader A" className="h-9 w-[190px] rounded-lg bg-black/40 px-2.5 text-[13.5px] text-ink ring-1 ring-edge placeholder:text-ink-3 focus:ring-ice" />
                 </label>
-                <button className="btn" disabled={!decided} onClick={() => save(`${base}_review${reader.trim() ? `_${reader.trim().replace(/[^A-Za-z0-9]+/g, "-")}` : ""}.json`, reviewRecord({ ...input(), reader, reading: reading(), second, study }))}><Download size={14} aria-hidden />Download review record</button>
+                <button className="btn" disabled={!decided} onClick={() => save(`${base}_review${reader.trim() ? `_${reader.trim().replace(/[^A-Za-z0-9]+/g, "-")}` : ""}.json`, reviewRecord({ ...input(), reader, reading: reading(), second, study, matchCalls }))}><Download size={14} aria-hidden />Download review record</button>
                 <Link className="btn btn-quiet" href="/agreement">Compare two readers</Link>
               </div>
               <p className="mt-1.5 text-[12px] leading-snug text-ink-3">There is no sign-in, so the label is whatever you type. Use a label, not a name.{second ? ` The record also holds what ${second.models.map((m) => m.model).join(" and ")} outlined on this scan and your calls on the extra marks.` : ""}</p>

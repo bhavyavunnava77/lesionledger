@@ -1,4 +1,5 @@
 import { renderSlice } from "@/lib/server/slice";
+import { isPublicCopy } from "@/lib/server/siim";
 
 // One axial slice as a PNG, for the report's key images. Read-only, from webdata/.
 //   /api/slice?case=BMETS0105&scan=02&x=105&y=118&image=96&fov=64&lesion=17&color=ff6b57&ring=mark
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
   try {
     const rgb: [number, number, number] = [parseInt(color.slice(0, 2), 16), parseInt(color.slice(2, 4), 16), parseInt(color.slice(4, 6), 16)];
     const body = await renderSlice({ caseId: id, tp, seq, at: [x, y, image - 1], fovMm: fov, size, outline: lesion ? { label: lesion, rgb } : null, ring: (ring as "mark" | "where" | null) ?? null });
-    return new Response(new Uint8Array(body), { headers: { "content-type": "image/png", "cache-control": "private, max-age=300" } });
+    return new Response(new Uint8Array(body), { headers: { "content-type": "image/png", "cache-control": isPublicCopy() ? "public, max-age=3600" : "private, max-age=300" } });
   } catch {
     return new Response("Not found", { status: 404 });
   }

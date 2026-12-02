@@ -4,17 +4,21 @@ import { WEBDATA } from "./cases";
 import { limiter } from "./limit";
 
 // Sending results to the hackathon's shared server (FHIR R4 and DICOMweb STOW-RS).
-// The key is read from SIIM_API_KEY in .env.local and never leaves this file.
-// Server rules followed here, for every request whoever asked for it:
+// The key is read from SIIM_API_KEY in .env.local; inside the app it is used only here, as a
+// request header, and is never sent to the browser. (scripts/read_fhir.py, run by hand, reads the
+// same file for its own read-only check.)
+// Server rules followed here, for every request the app makes, whoever asked for it:
 //   - at most four requests in flight (one limiter for this whole server);
 //   - 429: wait as long as the server says (Retry-After, seconds or a date), once, and give
 //     up when it asks for more than a minute;
 //   - 502, 503, 504: back off and try again, three tries in all, for reads and for the DICOM
 //     upload only. A FHIR create is never repeated: it could store the findings twice;
 //   - no retry after 403, 404 or 413.
-// Nothing is sent unless a person presses Send.
+// The app sends only when its Send button is pressed (the routes refuse other sites); a script
+// run by hand on this computer (scripts/pacs_roundtrip.mjs --send) is that person's own act.
 
 const BASE = "https://hackathon.siim.org";
+const MAX_ANSWER_BYTES = 256 * 1024 * 1024; // one series of one study comes back as a single multipart answer
 /** True on the hosted, public copy (set in its Dockerfile). The app has no sign-in, so that copy sends nothing and keeps nothing, even if a key were set by mistake. */
 export const isPublicCopy = () => process.env.LESIONLEDGER_PUBLIC === "1";
 export const siimKey = () => (isPublicCopy() ? null : process.env.SIIM_API_KEY?.trim() || null);
@@ -72,7 +76,8 @@ export function stowCounts(text: string): { stored: number | null; failed: numbe
 
 // What may leave with our key: a transaction that only creates the five kinds of record the
 // export writes. Anything else (a delete, an update, another record type) is refused here,
-// so the route cannot be used to send something a reader did not see on the Export screen.
+// so the route can only create the five kinds of record the Export screen writes. The content
+// of those records is the browser's: it is checked for kind and method here, not for meaning.
 const SENDABLE = new Set(["Patient", "ImagingStudy", "Observation", "DiagnosticReport", "Provenance"]);
 export function refusal(bundle: unknown): string | null {
   const b = bundle as { resourceType?: unknown; type?: unknown; entry?: unknown };
@@ -102,6 +107,8 @@ type Init = { method?: string; headers: Record<string, string>; body?: BodyInit 
 export type Deps = { fetch: (url: string, init: RequestInit) => Promise<Response>; key: () => string | null; sleep: (ms: number) => Promise<void>; now: () => number };
 export type Answer = {
   status: number; ok: boolean; text: string;
+  /** The answer's body as bytes and its content type, when the caller asked for bytes (a retrieved DICOM file). */
+  bytes?: Buffer; contentType?: string | null;
   /** No answer: it ran out of time, the server could not be reached at all, or the connection broke on the way. */
   failed?: "timeout" | "unreachable" | "dropped";
   /** The server said to slow down and we stopped: it said so twice, or asked for more than the ceiling. */
@@ -131,25 +138,33 @@ export function siimClient(deps: Deps) {
   const turn = limiter(MAX_IN_FLIGHT);
 
   /** One request in its turn. The turn is kept until the answer has been read to its end. */
-  const once = (url: string, init: Init, timeoutMs: number) =>
+  const once = (url: string, init: Init, timeoutMs: number, binary = false) =>
     turn(async () => {
-      const res = await deps.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-      return { status: res.status, ok: res.ok, text: await res.text(), retryAfter: res.headers.get("retry-after") };
+      // A redirect is refused: fetch would carry the key header on to whatever host it named.
+      const res = await deps.fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+      // An answer far larger than any study this app handles is not read into memory.
+      if (Number(res.headers.get("content-length")) > MAX_ANSWER_BYTES) throw new Error("The answer is larger than this app reads.");
+      // A retrieved file is kept as bytes when the server answered with it; an error answer is text either way.
+      const bytes = binary && res.ok ? Buffer.from(await res.arrayBuffer()) : undefined;
+      return { status: res.status, ok: res.ok, text: bytes ? "" : await res.text(), bytes, contentType: res.headers.get("content-type"), retryAfter: res.headers.get("retry-after") };
     });
 
   /** A request with the key, under the rules at the top of this file. `again`: try once more after 502, 503 or 504. */
-  async function ask(url: string, init: Init, rules: { timeoutMs: number; again: boolean; wait?: boolean }): Promise<Answer> {
-    const key = deps.key();
-    if (!key) return { status: 0, ok: false, text: "", failed: "unreachable" };
+  async function ask(url: string, init: Init, rules: { timeoutMs: number; again: boolean; wait?: boolean; binary?: boolean; auth?: Record<string, string> }): Promise<Answer> {
+    // The public copy makes no outbound request at all, whatever the caller holds.
+    if (isPublicCopy()) return { status: 0, ok: false, text: "", failed: "unreachable" };
+    // `auth`: another archive's own headers (a local Orthanc), in place of the hackathon key.
+    const key = rules.auth ? "" : deps.key();
+    if (key === null) return { status: 0, ok: false, text: "", failed: "unreachable" };
     let waited = false, busy = 0;
     for (;;) {
       let res: Awaited<ReturnType<typeof once>>;
       try {
-        res = await once(url, { ...init, headers: { ...init.headers, apikey: key } }, rules.timeoutMs);
+        res = await once(url, { ...init, headers: { ...init.headers, ...(rules.auth ?? { apikey: key }) } }, rules.timeoutMs, rules.binary);
       } catch (e) {
         return { status: 0, ok: false, text: "", failed: failure(e) };
       }
-      const answer: Answer = { status: res.status, ok: res.ok, text: res.text };
+      const answer: Answer = { status: res.status, ok: res.ok, text: res.text, ...(res.bytes ? { bytes: res.bytes, contentType: res.contentType } : {}) };
       if (res.status === 429 && rules.wait !== false) {
         const wait = waited ? null : retryAfterMs(res.retryAfter, deps.now());
         if (wait === null) return { ...answer, gaveUp: waited ? "twice" : "long" };
@@ -244,6 +259,8 @@ export function siimClient(deps: Deps) {
       if (series.status === 0) return { ok: false, dicom: [], trackingUidInReport: null, observations: null, detail: "The server could not be reached." };
       if (series.status === 404 || series.status === 204) return { ok: false, dicom: [], trackingUidInReport: null, observations: null, detail: "The server does not hold this study (it is deleted every night)." };
       if (series.status !== 200 || !Array.isArray(series.body)) return { ok: false, dicom: [], trackingUidInReport: null, observations: null, detail: `The server answered ${series.status}.` };
+      // This server answers an unknown study with 200 and an empty list, not 404.
+      if (!series.body.length) return { ok: false, dicom: [], trackingUidInReport: null, observations: null, detail: "The server does not hold this study (it is deleted every night)." };
       const tag = (o: Record<string, { Value?: unknown[] }>, t: string) => o?.[t]?.Value?.[0];
       const dicom = (series.body as Record<string, { Value?: unknown[] }>[]).map((s) => ({ modality: String(tag(s, "00080060") ?? "?"), instances: Number(tag(s, "00201209") ?? 0) }));
       let trackingUidInReport: boolean | null = null;
@@ -263,7 +280,7 @@ export function siimClient(deps: Deps) {
     }
   }
 
-  return { checkServer, postBundle, stowScan, readBack };
+  return { checkServer, postBundle, stowScan, readBack, ask };
 }
 
 const ID = /^[A-Za-z0-9_]+$/;
@@ -288,3 +305,6 @@ export const checkServer = live.checkServer;
 export const postBundle = live.postBundle;
 export const stowScan = live.stowScan;
 export const readBack = live.readBack;
+/** Any other request to the same server (the archive panel, pacs.ts): the same limiter and the same rules. */
+export const ask = live.ask;
+export const SIIM_BASE = BASE;

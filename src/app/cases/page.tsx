@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { AppNav } from "@/components/app-nav";
 import { HomeBrain } from "@/components/home-brain";
-import { Mark } from "@/components/mark";
 import { compare } from "@/lib/domain/ledger";
 import { caseIndex, followUpCase } from "@/lib/server/cases";
 
@@ -27,9 +27,9 @@ export default async function Cases() {
   return (
     <main className="mx-auto grid min-h-dvh max-w-[1500px] gap-6 px-5 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-10 lg:px-10">
       <div>
-        <Link href="/" className="inline-flex items-center gap-2"><Mark size={26} /><span className="display text-[19px]">LesionLedger</span></Link>
+        <AppNav at="/cases" />
         <h1 className="display mt-8 text-[44px] leading-[1.05]">Cases</h1>
-        <p className="mt-3 max-w-[56ch] text-[15.5px] leading-relaxed text-ink-2">Open a follow-up case to compare two scans and check the draft, or a resected lesion to see its tissue. The <Link href="/registry" className="text-ice underline-offset-4 hover:underline">registry</Link> shows every lesion of all 300 patients.</p>
+        <p className="mt-3 max-w-[56ch] text-[15.5px] leading-relaxed text-ink-2">Open a follow-up case to compare two scans and check the draft, or a resected lesion to see its tissue. The <Link href="/registry" className="text-ice underline-offset-4 hover:underline">registry</Link> shows every lesion of every patient in the collection.</p>
 
         <h2 className="mt-9 text-[13px] font-medium text-ink-3">Follow-up cases</h2>
         {index.ucsd.length ? (
@@ -56,7 +56,7 @@ export default async function Cases() {
             <h2 className="mt-6 text-[13px] font-medium text-ink-3">Resected lesions with their tissue slides</h2>
             <ul className="mt-2 flex flex-wrap gap-2">
               {index.yale.map((x) => (
-                <li key={x.id}><Link href={`/tissue/${x.id}`} className="btn h-auto flex-col items-start gap-0 py-1.5 text-left"><span className="text-[13px] first-letter:uppercase">{x.location}</span><span className="text-[11.5px] font-normal text-ink-3">{x.histology}, {x.size_cm_sheet} cm</span></Link></li>
+                <li key={x.id}><Link href={`/tissue/${x.id}`} className="btn h-auto flex-col items-start gap-0 py-1.5 text-left"><span className="text-[13px] first-letter:uppercase">{x.location}</span><span className="text-[11.5px] font-normal text-ink-3">{x.histology}, {Number(x.size_cm_sheet).toFixed(1)} cm</span></Link></li>
               ))}
             </ul>
           </>
@@ -71,7 +71,7 @@ export default async function Cases() {
           <HomeBrain c={lead} prior={leadPair.prior} current={leadPair.current} />
           <div className="glass pointer-events-none absolute bottom-4 left-4 max-w-[330px] px-3.5 py-2.5 text-[13px] leading-snug">
             <p className="font-semibold">{lead.id}, scan 1 to scan 2</p>
-            <p className="mt-0.5 text-ink-2">{smaller} lesions smaller or gone. <span className="font-semibold text-new">{fresh} new</span>, ringed in red. A report can say the first and miss the second.</p>
+            <p className="mt-0.5 text-ink-2">{smaller} lesions smaller or gone. <span className="font-semibold text-new">{fresh} first outlined</span>, ringed in red. A report can say the first and miss the second.</p>
           </div>
         </div>
       ) : null}

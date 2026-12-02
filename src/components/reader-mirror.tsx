@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import { Mark } from "@/components/mark";
+import { AppNav } from "@/components/app-nav";
 import { summarize } from "@/lib/domain/reader-summary";
 import { fmtSeconds, TIME_RULE } from "@/lib/domain/timing";
 import type { ReaderModelView } from "@/lib/domain/reader-model";
@@ -29,15 +28,12 @@ export function ReaderMirror({ models }: { models: ReaderModelView[] }) {
   };
   return (
     <main className="mx-auto grid max-w-[1180px] gap-6 px-4 py-5 lg:px-10">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link href="/" className="inline-flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
-        <nav className="flex flex-wrap gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/registry" className="hover:text-ink">Registry</Link><Link href="/models" className="hover:text-ink">Models</Link><Link href="/agreement" className="hover:text-ink">Two readers</Link><Link href="/reader" aria-current="page" className="font-semibold text-ink">My summary</Link><Link href="/study" className="hover:text-ink">Study</Link></nav>
-      </header>
+      <AppNav at="/reader" />
 
       <section>
         <h1 className="display max-w-[18ch] text-[38px] leading-[1.05] sm:text-[48px]">What your reading added up to</h1>
         <p className="mt-4 max-w-[68ch] text-[15.5px] leading-relaxed text-ink-2">
-          Add the files the app gave you: review records from Export, and feedback records from the trainer. This page adds them up for each reader label it finds. The files are read in this browser. Nothing is uploaded.
+          Add your review records (from Export) and feedback records (from the trainer). They are read in this browser; nothing is uploaded.
         </p>
       </section>
 
@@ -98,7 +94,7 @@ export function ReaderMirror({ models }: { models: ReaderModelView[] }) {
       ))}
 
       <p className="max-w-[80ch] text-[12.5px] leading-relaxed text-ink-3">
-        A mirror, not a score: nothing here says who is right. Active time is {TIME_RULE.toLowerCase().replace(/\.$/, "")}. Your corrections train a curated model of your own; they join the shared model only when a second reader agrees with them, and the Models page shows what is shared. Every reader&apos;s model on this computer is shown to whoever opens this page here: a hosted copy needs sign-in before it shows anyone their model. Research prototype on public, de-identified data.
+        A mirror, not a score: nothing here says who is right. Active time is {TIME_RULE.toLowerCase().replace(/\.$/, "")}. Your corrections join the shared model only when a second reader agrees. This page shows every reader&apos;s model on this computer; a hosted copy needs sign-in first. Research prototype on public, de-identified data.
       </p>
     </main>
   );

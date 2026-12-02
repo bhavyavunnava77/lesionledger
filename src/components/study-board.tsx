@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Mark } from "./mark";
+import { AppNav } from "@/components/app-nav";
 import { ARM_WORD, assign, byArm, type Task } from "@/lib/domain/study";
 
 // The reader study, run from one page: a reader types their label and gets their reading
@@ -51,18 +51,15 @@ export function StudyBoard({ tasks }: { tasks: (Task & { lesions: number[] })[] 
 
   return (
     <main className="mx-auto grid max-w-[1180px] gap-6 px-4 py-5 lg:px-10">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link href="/" className="inline-flex items-center gap-2"><Mark size={24} /><span className="display text-[18px]">LesionLedger</span></Link>
-        <nav className="flex flex-wrap gap-4 text-[13.5px] text-ink-2"><Link href="/cases" className="hover:text-ink">Cases</Link><Link href="/models" className="hover:text-ink">Models</Link><Link href="/reader" className="hover:text-ink">My summary</Link><Link href="/study" aria-current="page" className="font-semibold text-ink">Study</Link></nav>
-      </header>
+      <AppNav at="/study" />
 
       <section>
         <h1 className="display max-w-[22ch] text-[38px] leading-[1.05] sm:text-[48px]">Do the models change the call when you see them first?</h1>
         <p className="mt-4 max-w-[72ch] text-[15.5px] leading-relaxed text-ink-2">
-          Each reading task is read in one of two arms. <b className="text-ink">{ARM_WORD.hidden}</b>: the models&apos; outlines stay locked until you have made both calls on every flagged lesion. <b className="text-ink">{ARM_WORD.shown}</b>: they are on screen when the read opens. Your label fixes your order and your arms, about half in each; anyone can recompute it. The reading clock, your two calls on each lesion and the arm go into the review record you export.
+          Each task is read in one of two arms. <b className="text-ink">{ARM_WORD.hidden}</b>: the models stay locked until you have made both calls on every flagged lesion. <b className="text-ink">{ARM_WORD.shown}</b>: they are on screen from the start. Your label fixes your order and arms; the arm, your calls and your reading time go into the record you export.
         </p>
         <p className="mt-2 max-w-[72ch] text-[13.5px] leading-snug text-ink-3">
-          {tasks.length} reading tasks, {findings} flagged lesions, in five public patients: a pilot. It shows the procedure works and how large a difference might be. It cannot settle the question, and no reader has taken it yet.
+          {tasks.length} reading tasks, {findings} flagged lesions, in the public demonstration patients: a pilot. It cannot settle the question, and no reader has taken it yet.
         </p>
       </section>
 
@@ -100,8 +97,8 @@ export function StudyBoard({ tasks }: { tasks: (Task & { lesions: number[] })[] 
         {files.length ? (
           <>
             <div className="mt-3 overflow-x-auto">
-              <table className="tnum w-full min-w-[560px] text-left text-[13.5px]">
-                <thead className="text-[12px] text-ink-3"><tr><th className="py-1.5 pr-4 font-medium">Arm</th><th className="pr-4 font-medium">Reads</th><th className="pr-4 font-medium">Flagged lesions</th><th className="pr-4 font-medium">Median seconds per lesion</th><th className="pr-4 font-medium">Under 5 mm called new</th><th className="font-medium">Calls on when it appeared</th></tr></thead>
+              <table className="tnum w-full min-w-[860px] text-left text-[13.5px]">
+                <thead className="text-[12px] text-ink-3"><tr><th className="py-1.5 pr-4 font-medium">Arm</th><th className="pr-4 font-medium">Reads</th><th className="pr-4 font-medium">Flagged lesions</th><th className="pr-4 font-medium">Median seconds per lesion</th><th className="pr-4 font-medium">Outline agreed</th><th className="pr-4 font-medium">Classification matching the expert reference</th><th className="pr-4 font-medium">Under 5 mm called new</th><th className="font-medium">Calls on when it appeared</th></tr></thead>
                 <tbody>
                   {result.arms.map((a) => (
                     <tr key={a.arm} className="border-t border-edge" aria-label={`Arm ${a.arm}`}>
@@ -109,6 +106,8 @@ export function StudyBoard({ tasks }: { tasks: (Task & { lesions: number[] })[] 
                       <td className="pr-4">{a.reads}</td>
                       <td className="pr-4">{a.findings}</td>
                       <td className="pr-4">{a.secondsPerFinding ?? "–"}</td>
+                      <td className="pr-4">{a.findings ? `${a.outlineAgreed} of ${a.findings}` : "–"}</td>
+                      <td className="pr-4">{a.classified ? `${a.matched} of ${a.classified}` : "–"}{a.open ? <span className="text-ink-3"> · {a.open} left open</span> : null}</td>
                       <td className="pr-4">{a.small ? `${a.smallCalledNew} of ${a.small}` : "–"}</td>
                       <td className="text-[12.5px] text-ink-2">{Object.entries(a.timing).map(([w, n]) => `${n} ${w.replace(/_/g, " ")}`).join(" · ") || "–"}</td>
                     </tr>
@@ -116,7 +115,7 @@ export function StudyBoard({ tasks }: { tasks: (Task & { lesions: number[] })[] 
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[12.5px] text-ink-3">{result.outside ? `${result.outside} record${result.outside === 1 ? " was" : "s were"} not made in the study and ${result.outside === 1 ? "is" : "are"} left out. ` : ""}Counts, not a test: with this few lesions a difference between arms can be chance.</p>
+            <p className="mt-2 text-[12.5px] text-ink-3">{result.outside ? `${result.outside} record${result.outside === 1 ? " was" : "s were"} not made in the study and ${result.outside === 1 ? "is" : "are"} left out. ` : ""}Counts, not a test: with this few lesions a difference between arms can be chance. The reference for classification is the collection&apos;s expert annotation history (new, recurrent at a known site, or larger); &ldquo;comparison limited&rdquo; and &ldquo;uncertain&rdquo; are left open, not counted wrong.</p>
           </>
         ) : <p className="mt-2 text-[13px] text-ink-3">No records yet.</p>}
       </section>

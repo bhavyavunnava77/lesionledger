@@ -4,7 +4,7 @@ import { SignoffHook } from "@/components/signoff-hook";
 import { CaseNav } from "@/components/case-nav";
 import { Mark } from "@/components/mark";
 import { fmtMm } from "@/lib/domain/ledger";
-import { followUpCase, standardsFor } from "@/lib/server/cases";
+import { archiveRoundTrip, fhirReadback, followUpCase, standardsFor } from "@/lib/server/cases";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ const size = (b: number) => (b > 1_000_000 ? `${(b / 1_000_000).toFixed(1)} MB` 
 
 export default async function StandardsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [c, s] = await Promise.all([followUpCase(id), standardsFor(id)]);
+  const [c, s, fhir, tripAny] = await Promise.all([followUpCase(id), standardsFor(id), fhirReadback(id), archiveRoundTrip()]);
+  const trip = tripAny?.patient === id ? tripAny : null;
   if (!c) notFound();
   const withReport = s ? [...s.scans].reverse().find((x) => x.tree.length) : null;
   const checks = s ? [
@@ -25,7 +26,7 @@ export default async function StandardsPage({ params }: { params: Promise<{ id: 
   return (
     <main className="mx-auto grid max-w-[1240px] gap-5 px-4 py-4 lg:px-8">
       <header className="glass flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2">
-        <Link href="/cases" className="flex items-center gap-2" aria-label="LesionLedger, all cases"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
+        <Link href="/" className="flex items-center gap-2" aria-label="LesionLedger, home"><Mark size={22} /><span className="display text-[17px]">LesionLedger</span></Link>
         <span className="tnum text-[13.5px] font-semibold">{c.id}</span>
         <CaseNav id={c.id} at="/standards" />
       </header>
@@ -33,7 +34,7 @@ export default async function StandardsPage({ params }: { params: Promise<{ id: 
       <section className="px-1">
         <h1 className="display max-w-[22ch] text-[34px] leading-[1.08] sm:text-[42px]">One identifier per lesion, in files any system can read</h1>
         <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-ink-2">
-          Every scan of this patient is written as standard DICOM: the images, a segmentation with one segment per lesion, and a measurement report (TID 1500). A lesion keeps one Tracking Unique Identifier on every scan it appears on. A second program then reads only those files, joins the lesions by that identifier, and rebuilds the history below.
+          Each scan is written as DICOM: the images, a segmentation, and a measurement report (TID 1500). A lesion keeps one Tracking Unique Identifier on every scan. A second program reads only those files and rebuilds the history below.
         </p>
       </section>
 
@@ -55,6 +56,31 @@ export default async function StandardsPage({ params }: { params: Promise<{ id: 
               <span className="font-semibold text-ink">Read again by an independent toolkit.</span> {s.second_reader.tool}, which shares no code with the one that wrote the files, opened {s.second_reader.reports} report{s.second_reader.reports === 1 ? "" : "s"} and found <span className="tnum font-semibold text-ink">{s.second_reader.entries_matched} of {s.second_reader.entries_expected}</span> lesion entries with the same label, tracking identifier and diameter.
             </p>
           ) : null}
+          {trip ? (() => {
+            const got = trip.steps.find((x) => x.step === "retrieve"), checked = trip.steps.find((x) => x.step === "verify");
+            const day = new Date(trip.ran_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Chicago" });
+            return (
+              <section className={`glass px-4 py-3 text-[13.5px] ${trip.verified ? "text-ink-2" : "text-new"}`} aria-label="Archive round trip">
+                <p><span className="font-semibold text-ink">{trip.verified ? "Round trip through an imaging archive, verified." : "Round trip through an imaging archive: not verified."}</span> Scan {trip.scan}, on {trip.archive} over DICOMweb, {day}.{got ? <> Retrieved (WADO-RS): <span className="tnum font-semibold text-ink">{got.identical} of {got.expected}</span> source images byte-identical to the files they came from.</> : null} The outlines (SEG) and the measurement report (SR){trip.stored_in_this_run ? " were stored (STOW-RS), then" : ", stored on the archive earlier (STOW-RS), were"} fetched back and checked:</p>
+                {checked?.checks?.length ? (
+                  <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                    {checked.checks.map((k) => <li key={k.name} className="flex gap-1.5 text-[12.5px] leading-snug"><span aria-hidden className={k.ok ? "text-smaller" : "text-new"}>{k.ok ? "✓" : "✕"}</span><span><span className="font-semibold text-ink">{k.name}.</span> {k.detail}</span></li>)}
+                  </ul>
+                ) : null}
+                <p className="mt-1.5 text-[12px] text-ink-3">The record of that run (docs/pacs_roundtrip.json). The shared archive deletes uploads every night, so it is repeated from the PACS panel on the reading screen. One scan of one patient: it shows the path works.</p>
+              </section>
+            );
+          })() : null}
+          {fhir ? (() => {
+            const equal = (rows: Record<string, unknown>[]) => rows.filter((r) => Object.values(r).every((v) => v !== false)).length;
+            const total = fhir.bundle_alone.findings.length, day = new Date(fhir.checked_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Chicago" });
+            return (
+              <p className={`glass px-4 py-2.5 text-[13.5px] ${fhir.ok ? "text-ink-2" : "text-new"}`} aria-label="FHIR read-back">
+                <span className="font-semibold text-ink">The FHIR findings, read back twice.</span> A separate program rebuilt <span className="tnum font-semibold text-ink">{total} of {total}</span> accepted finding{total === 1 ? "" : "s"} from the bundle alone, and <span className="tnum font-semibold text-ink">{equal(fhir.against_the_dicom_record.findings)} of {total}</span> carried the same tracking identifier and sizes as the DICOM report.
+                {fhir.from_the_server ? <> Fetched back from the hackathon&apos;s FHIR server ({fhir.from_the_server.software.name} {fhir.from_the_server.software.version}) by tracking identifier: <span className="tnum font-semibold text-ink">{equal(fhir.from_the_server.findings)} of {total}</span> equal, value by value.</> : null} Checked {day}; the server deletes uploads every night.
+              </p>
+            );
+          })() : null}
           {s.problems.length ? <ul className="glass list-disc px-8 py-3 text-[13.5px] text-new">{s.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
 
           <SignoffHook caseId={c.id} scans={s.scans.map((x) => ({ tp: x.tp, uid: x.study_uid }))} />

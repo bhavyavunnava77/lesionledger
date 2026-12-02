@@ -136,6 +136,12 @@ describe("a server error (502, 503, 504)", () => {
       expect(c.slept).toEqual([]);
     }
   });
+  it("says the study is not on the server when the list of series comes back empty, and stops there", async () => {
+    // The hackathon server answers an unknown (or already deleted) study with 200 and [].
+    const c = client([answer(200, "[]")]);
+    expect(await c.readBack({ studyUid: "1.2.3", srSeriesUid: "1.2.4", srSopUid: "1.2.5", trackingUid: "1.2.6" })).toMatchObject({ ok: false, dicom: [], detail: "The server does not hold this study (it is deleted every night)." });
+    expect(c.calls).toHaveLength(1);
+  });
   it("is tried three times in all for a read, backing off in between", async () => {
     const ok = client([answer(503), answer(502), answer(200, JSON.stringify([{ "00080060": { Value: ["MR"] }, "00201209": { Value: [152] } }]))]);
     expect(await ok.readBack({ studyUid: "1.2.3", srSeriesUid: null, srSopUid: null, trackingUid: null })).toMatchObject({ ok: true, dicom: [{ modality: "MR", instances: 152 }] });
@@ -179,6 +185,30 @@ describe("a send with no answer", () => {
     expect(await c.checkServer()).toMatchObject({ ok: false, status: 0 });
     expect((await c.readBack({ studyUid: "1.2.3", srSeriesUid: null, srSopUid: null, trackingUid: null })).ok).toBe(false);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("what the client refuses to do with the key", () => {
+  it("asks the server not to redirect: a redirect would carry the key header to another host", async () => {
+    let seen: RequestInit | null = null;
+    const c = siimClient({ key: () => "test-key", now: () => 0, sleep: async () => {}, fetch: async (_url, init) => { seen = init; return answer(200, "{}"); } });
+    await c.ask("https://hackathon.siim.org/fhir-r4/metadata", { method: "GET", headers: {} }, { timeoutMs: 1000, again: false });
+    expect(seen!.redirect).toBe("error");
+  });
+  it("does not read an answer larger than any study it handles", async () => {
+    const c = client([answer(200, "x", { "content-length": String(300 * 1024 * 1024) })]);
+    const a = await c.ask("https://hackathon.siim.org/dicomweb/studies", { method: "GET", headers: {} }, { timeoutMs: 1000, again: false });
+    expect(a.ok).toBe(false);
+    expect(a.failed).toBeTruthy();
+  });
+  it("makes no request at all on the public copy, even for another archive with its own login", async () => {
+    process.env.LESIONLEDGER_PUBLIC = "1";
+    try {
+      const c = client([answer(200, "[]")]);
+      const a = await c.ask("http://localhost:8042/dicom-web/studies", { method: "GET", headers: {} }, { timeoutMs: 1000, again: false, auth: { authorization: "Basic eA==" } });
+      expect(a).toMatchObject({ ok: false, failed: "unreachable" });
+      expect(c.calls).toHaveLength(0);
+    } finally { delete process.env.LESIONLEDGER_PUBLIC; }
   });
 });
 

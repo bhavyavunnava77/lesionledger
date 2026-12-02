@@ -52,15 +52,29 @@ export type ArmSummary = {
   outline: Record<string, number>;
   /** Small foci (under 5 mm) the reader called new. */
   smallCalledNew: number; small: number;
+  /** Flagged lesions on which the reader accepted the expert's outline as drawn. */
+  outlineAgreed: number;
+  /**
+   * The reader's classification against the reference. The reference is the collection's expert
+   * annotation history: first outlined on this scan (new), outlined on an earlier scan and not on
+   * the prior one (recurrent at a known site), or larger. `classified` counts the lesions the
+   * reader classified at all; "comparison limited", "uncertain" and no call are `open`, never
+   * counted as wrong. `matched` of `classified` is accuracy against that reference, not against
+   * pathology or outcome.
+   */
+  classified: number; matched: number; open: number;
 };
+
+/** Calls that leave the classification open. */
+const OPEN = new Set(["limited", "uncertain", "no call"]);
 
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /** Review records from Export, added up by arm. Records without a study arm are counted apart. */
 export function byArm(files: unknown[]): { arms: ArmSummary[]; outside: number } {
   const out: Record<Arm, ArmSummary & { secs: number[] }> = {
-    hidden: { arm: "hidden", reads: 0, findings: 0, secondsPerFinding: null, timing: {}, outline: {}, smallCalledNew: 0, small: 0, secs: [] },
-    shown: { arm: "shown", reads: 0, findings: 0, secondsPerFinding: null, timing: {}, outline: {}, smallCalledNew: 0, small: 0, secs: [] },
+    hidden: { arm: "hidden", reads: 0, findings: 0, secondsPerFinding: null, timing: {}, outline: {}, smallCalledNew: 0, small: 0, outlineAgreed: 0, classified: 0, matched: 0, open: 0, secs: [] },
+    shown: { arm: "shown", reads: 0, findings: 0, secondsPerFinding: null, timing: {}, outline: {}, smallCalledNew: 0, small: 0, outlineAgreed: 0, classified: 0, matched: 0, open: 0, secs: [] },
   };
   let outside = 0;
   for (const f of files) {
@@ -77,6 +91,10 @@ export function byArm(files: unknown[]): { arms: ArmSummary[]; outside: number }
       a.timing[t] = (a.timing[t] ?? 0) + 1;
       const o = ((i.outline_call as Rec | null)?.call as string | undefined) ?? "no call";
       a.outline[o] = (a.outline[o] ?? 0) + 1;
+      if (o === "accepted") a.outlineAgreed++;
+      // "confirmed" is the reader saying what the expert record shows (new, recurrent or larger).
+      if (OPEN.has(t)) a.open++;
+      else { a.classified++; if (t === "confirmed") a.matched++; }
       if (typeof i.active_seconds === "number") a.secs.push(i.active_seconds);
       if (typeof i.diameter_mm === "number" && i.diameter_mm < 5) { a.small++; if (i.decision === "confirmed") a.smallCalledNew++; }
     }

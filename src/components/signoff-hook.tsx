@@ -65,7 +65,7 @@ export function SignoffHook({ caseId, scans }: { caseId: string; scans: { tp: st
       <div className="px-4 pb-3 pt-3.5">
         <h2 className="text-[16px] font-semibold">Called by a reporting system at sign-off</h2>
         <p className="mt-0.5 max-w-[90ch] text-[13px] leading-snug text-ink-2">
-          The same check, as a CDS Hooks 2.0 service. At sign-off the reporting system sends the two studies&apos; Study Instance UIDs and the draft; it gets back a card for each change the draft leaves out, with a link that opens that lesion here. Discovery: <Link className="font-mono text-[12px] text-ice-ink underline" href="/cds-services" prefetch={false}>/cds-services</Link>. The panel below stands in for the reporting system; the service it calls is the real one.
+          The same check, as a CDS Hooks 2.0 service: the reporting system sends the two Study Instance UIDs and the draft, and gets a card for each change the draft leaves out. Discovery: <Link className="font-mono text-[12px] text-ice-ink underline" href="/cds-services" prefetch={false}>/cds-services</Link>. The panel below stands in for the reporting system; the service it calls is the real one.
         </p>
       </div>
       <div className="grid gap-4 border-t border-edge px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

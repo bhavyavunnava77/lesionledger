@@ -8,8 +8,8 @@ import { isPublicCopy } from "./siim";
 //   bedrock    Claude in Amazon Bedrock (bedrock-mantle), AWS credentials and region
 //   anthropic  the Claude API, ANTHROPIC_API_KEY
 // LESIONLEDGER_AI_PROVIDER picks one explicitly; otherwise an API key wins, then AWS.
-// Claude never measures or classifies a lesion. It links draft sentences to
-// ledger entries and words revisions; rules check every number it writes.
+// Claude never measures or classifies a lesion. It proposes which draft sentence describes
+// which ledger entry, and turns a question into a registry filter; rules check every proposal.
 
 export type Provider = "bedrock" | "anthropic" | "none";
 
@@ -41,7 +41,7 @@ type Client = { messages: Anthropic["messages"] };
 function client(provider: Provider): Client {
   if (provider === "bedrock") return new AnthropicBedrockMantle({ timeout: TIMEOUT_MS, maxRetries: 1 }) as unknown as Client;
   // The address is fixed here so a stray ANTHROPIC_BASE_URL in the shell cannot send the key elsewhere.
-  return new Anthropic({ baseURL: process.env.LESIONLEDGER_ANTHROPIC_URL || "https://api.anthropic.com", timeout: TIMEOUT_MS, maxRetries: 1 });
+  return new Anthropic({ baseURL: "https://api.anthropic.com", timeout: TIMEOUT_MS, maxRetries: 1 });
 }
 
 export type StructuredOutcome<T> =

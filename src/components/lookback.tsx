@@ -110,7 +110,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
           const m = value.marks[tp];
           const months = meta.months_from_first != null && ctx.current.months_from_first != null ? ctx.current.months_from_first - meta.months_from_first : null;
           return (
-            <div key={tp} className="well relative min-h-[230px]">
+            <div key={tp} className="well relative min-h-[230px] max-lg:h-[230px]">
               <ScanView
                 ref={(h) => { refs.current[tp] = h; }}
                 image={`${base}/${tp}_t1c.nii.gz`}
@@ -156,7 +156,7 @@ export function LookBack({ c, row, ctx, currentTp, value, onChange, sentence, in
         </p>
         {ctx.fieldChange ? <p className="mt-2 flex gap-1.5 text-[12.5px] leading-snug"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />Scanner changed from {ctx.fieldChange.from} T to {ctx.fieldChange.to} T between the prior and current scans.</p> : null}
 
-        {row.radiationSince.length ? <p className="mt-2 flex gap-1.5 text-[12.5px] leading-snug"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />Radiation was given before scan {scanList(row.radiationSince)}. Which lesions were treated is not recorded.</p> : null}
+        {row.radiationSince.length ? <p className="mt-2 flex gap-1.5 text-[12.5px] leading-snug"><CircleAlert size={14} className="mt-[1px] shrink-0 text-larger" aria-hidden />Radiation was given before scan{row.radiationSince.length > 1 ? "s" : ""} {scanList(row.radiationSince)}. Which lesions were treated is not recorded.</p> : null}
 
         <button className="btn mt-3 h-8 self-start text-[12.5px]" aria-pressed={linked} onClick={() => { link(!linked); setLinked(!linked); }} title="Turn off to scroll one scan on its own and adjust the alignment">
           {linked ? <Link2 size={14} aria-hidden /> : <Link2Off size={14} aria-hidden />}{linked ? "Scans scroll together" : "Scans scroll separately"}

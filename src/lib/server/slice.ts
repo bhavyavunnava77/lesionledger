@@ -11,7 +11,8 @@ import { WEBDATA } from "./cases";
 
 type Volume = { dims: [number, number, number]; data: Int16Array | Uint8Array | Float32Array | Uint16Array | Int32Array; affine: number[][]; slope: number; inter: number };
 
-const cache = new Map<string, Volume>();
+// Kept as promises, so several requests for a file that is not here yet share one read.
+const cache = new Map<string, Promise<Volume>>();
 const CACHE_MAX = 8;
 
 function parse(buf: Buffer): Volume {
@@ -33,8 +34,9 @@ function parse(buf: Buffer): Volume {
 export async function volume(file: string): Promise<Volume> {
   const hit = cache.get(file);
   if (hit) { cache.delete(file); cache.set(file, hit); return hit; }
-  const v = parse(gunzipSync(await readFile(/*turbopackIgnore: true*/ file)));
+  const v = readFile(/*turbopackIgnore: true*/ file).then((raw) => parse(gunzipSync(raw)));
   cache.set(file, v);
+  v.catch(() => { if (cache.get(file) === v) cache.delete(file); }); // a failed read is tried again
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   return v;
 }
