@@ -2,29 +2,59 @@
 
 Every brain metastasis gets an identity that follows the patient. LesionLedger follows every lesion across every scan, shows which one is new and which one came back, checks that the draft report accounts for each before sign-off, and writes the result as standard DICOM and FHIR. A research prototype for the RSNA 2026 Vibe Coding Hackathon. Not a medical device.
 
-![Architecture](docs/architecture.png)
+![The reading screen: prior and current scan, the lesion ledger and the draft impression](public/site/compare.webp)
 
-## The idea in one sequence
+## How it works
 
-**The reader commits first, then the tool reveals.** Before calling a lesion new, the reader looks at the earlier scans with every outline hidden and gives a verdict; only then are the expert's outlines shown. Before any AI model is shown, the reader decides on every change; only then do the models appear. A second opinion is only worth having if it cannot steer the first. Two browser tests enforce this (`tests/e2e/flows.spec.ts`: the look back, and "stage rehearsal").
+**From scan to signed report, with the radiologist deciding at every step.** (1) A scan arrives; research models have already outlined it, offline, and their outlines are stored. (2) The radiologist reviews: accepts, corrects or rejects each outline, with the earlier scans beside it. (3) Every lesion keeps one identity across scans, so "new" is checked against the whole history; the look back at earlier scans is done with outlines hidden, and the models' outlines are shown once the reader's own calls are in, so a second opinion cannot steer the first (`tests/e2e/flows.spec.ts`: the look back, and "stage rehearsal"). (4) Each call, its source and its timing are recorded, and the draft report is checked against the ledger before sign-off. (5) The result leaves as DICOM SEG, SR (TID 1500) and FHIR, stored on an archive over DICOMweb and read back. The reader's corrections train a model of their own, which has to pass a release gate.
 
-## What it does
+![System architecture](docs/architecture.png)
 
-1. **Two scans, linked.** Prior and current side by side (T1 before contrast, T1 with contrast, FLAIR), scrolling together, each lesion outlined and coloured by what it did.
-2. **A ledger.** One row per lesion, in the outlines' words: first outlined, outlined again, larger, stable, smaller, not seen or resected, with its size on every scan and the cautions a reader should weigh. "New" is never the outline's word: it appears only when the reader concludes it. Each flagged lesion gets **two separate calls**: today's outline (Accept, Edit in the trainer on the expert's outline, or Reject: not a lesion; an edit that starts from the expert's outline is never a training label), and when it first appeared (New, Comparison limited, Uncertain, Not new, or a look back). A reader can accept the outline and still be uncertain when the focus appeared. Once both calls are made on every flagged lesion, the two models' saved outputs appear beside it in the same read.
-3. **The sign-off check.** The draft impression is checked against the ledger. One key jumps both scans to the lesion the draft leaves out. A guide under the draft names the one next step.
-4. **Report view.** Beside the reading screen, from the same state: the reader's impression first, then lesions tracked, annotated volume and review status ("Ledger review complete · 1 of 1 flagged findings reviewed"), then each finding with the current slice beside the prior slice the reader marked, or labelled "Corresponding location · no reader mark". A click on a sentence goes back to that lesion, image and mark. Nothing from a later scan appears in a read (the report, the trend chart and the time-lapse stop at the current scan); later scans are only in a separately labelled retrospective appendix, on request. Labelled "Illustrative research read": no radiologist has used it. The read is kept in the browser across a refresh. Saves as a PDF from the same page. **Trace this finding** (click a finding's wording): the sentence and its source, the tracked lesion's DICOM tracking UID, scan, image, field strength and outline source, the reader's call, and the evidence recorded at the moment of the call (scans up to the current one, cautions, marks; models locked); then, apart, the AI comparison after review and the training provenance of every candidate (training-set hash, what its examples really are, base version, job, checkpoint hash, verified only after a strict reload and inference). Its address (`?view=trace&lesion=17`) reopens it.
-5. **Sign-off check for a reporting system.** The same check as an HL7 CDS Hooks 2.0 service: discovery at `/cds-services`, the service at `/cds-services/lesionledger-signoff` on a `report-sign` hook (there is no published HL7 hook for signing a radiology report; this one is ours, with its context defined in `src/lib/domain/cds.ts`). The reporting system sends the two Study Instance UIDs and the draft; it gets a card for each change the draft leaves out (critical when the draft says "no new lesions"), each with a link that opens LesionLedger on those scans and that lesion (`/case/<id>?scans=01-02&lesion=17`). Rules only; it never calls a lesion new. The Standards page has a stand-in reporting system that calls it.
-6. **The reader study, built in.** `/study`: a reader types a label and gets their reading list (nine tasks, 16 flagged lesions in the five demo patients), each read in one arm: models hidden until both calls, or models shown from the start. The label fixes the order and arms (seeded, balanced, recomputable). The arm is kept with the read, shown on screen, written into the trace's record of what was visible at each call and into the review record; `/study` compares the arms from the records (reading time per lesion, calls, small foci called new). A pilot: it proves the procedure, not the answer.
-7. **Claude, for one job.** If the reader writes their own sentence, Claude proposes which lesion it describes. Rules drop any proposal whose words are not in the sentence and compute every difference from the ledger. The reader accepts each link.
-8. **Look back, blinded.** Earlier scans open with outlines hidden. The reader marks what they see and gives a verdict before anything is revealed.
-9. **Second readers.** Two published research models, run ahead of time on AWS, hidden until the reader has decided. The lesions the models disagree on come first.
-10. **The trainer.** Opened from the second reader, a model's outline opens in its own window as an editable layer, with the expert's outline hidden: loop, brush, grow from a click, take a whole region out. Timed. The corrected outline and what changed are kept.
-11. **The whole course.** One page per patient, with the imaging part of RANO-BM for each visit.
-12. **Standard files.** DICOM images, a segmentation and a TID 1500 report per scan, one Tracking UID per lesion across scans, read back by a second script and by DCMTK. Accepted findings leave as FHIR.
-13. **Registry, and questions in plain words.** The same tracking rule over all 300 patients of the collection. "Ask the registry" turns a question into a filter with Claude; rules run it over all 5,911 lesions and show the filter back in plain words, naming anything the data does not hold.
-14. **Models and the retraining loop.** A card for every model, a monthly review, and a release gate (`/models`, `retrain/`).
-15. **Every radiologist their own curated model.** Each reader's corrections fine-tune a model of their own, on a cadence: 50 new corrected scans from 10 patients, at most once a month. Scored only against their own outlines, on patients each version never saw, and gated against the model it started from and the best published model, with a beyond-chance rule. Their own mixture of experts learns which published model to trust from what they keep. `/reader` shows them their model, in plain words. It is never shown as an independent second reader, and neither the shared `/models` page nor `/api/provenance` lists a reader's model.
+Every box in the diagram is listed with the code behind it in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Public copy
+
+https://d11khx8d8sfhzd.cloudfront.net is the app running on AWS (a container on ECS Fargate behind CloudFront, `scripts/aws/deploy_site.sh`). It holds no key, has no sign-in, and cannot send or save: the hackathon server, the archive panel, Claude and saved corrections are switched off there in code (`LESIONLEDGER_PUBLIC=1`), and each says so on screen. It shows the same public, de-identified scans and the same recorded results as a local copy. `bash scripts/aws/deploy_site.sh down` stops it.
+
+## Run
+
+```bash
+npm install
+npm run dev -- --port 3130
+```
+
+Open http://localhost:3130. The app listens on this computer only; `npm run dev:lan -- --port 3130` opens it to the local network.
+
+**The data is not in this repository.** The app reads display files from `webdata/`, built from two public collections (what was downloaded, and how, is in `docs/DATA_CHECK.md`):
+
+```bash
+.venv/bin/python scripts/build_cases.py .                                # webdata/: display volumes, lesion identity, meshes
+.venv/bin/python scripts/match_quality.py webdata/ucsd                   # matches the rule cannot settle (split, merge, weak)
+.venv/bin/python scripts/export_standards.py . && .venv/bin/python scripts/read_standards.py .   # DICOM SEG and SR, and the read-back check
+.venv/bin/python scripts/registry.py . docs/registry.json                # the 300-patient registry
+```
+
+The research models' outlines come from AWS jobs (`scripts/aws/`, `docs/BATCH.md`) and are fetched into `webdata/` by `scripts/aws/fetch_*.py`. The tissue slides (`webdata/yale/*/slide_files`) were cut into Deep Zoom tiles by hand; no script here does that step. Without the data, the public copy above shows the same screens.
+
+Keys are optional and stay out of the code: `bash scripts/set_keys.sh` asks for them with the input hidden and writes `.env.local`. `node scripts/check_keys.mjs` says whether each is accepted. A hosted copy must run without the hackathon key and without `LESIONLEDGER_SAVE_CORRECTIONS`, because the app has no sign-in. For the same reason the routes that spend, save or read a private account (Claude, the hackathon server, saved corrections, AWS) answer only on localhost or a host listed in `LESIONLEDGER_ALLOWED_HOSTS`, and request bodies are size-capped. The sign-off service stays open to any caller: it holds no key and stores nothing. With `npm run dev:lan`, pages also open from another device on the network. This stops other web pages; it does not stop a program on the same network that forges headers, so on shared Wi-Fi keep the keys off or the port unreachable. A hosted copy needs `LESIONLEDGER_BASE_URL` and `LESIONLEDGER_ALLOWED_HOSTS`, which `scripts/aws/deploy_site.sh` sets.
+
+The Python side (pipelines, model batch, retraining loop) needs Python 3.12:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
+Checks. All but the last two run on every push (`.github/workflows/ci.yml`). The browser tests and the evaluations need the scans, so they run where the data is.
+
+```bash
+npm run typecheck && npm run lint && npm test                            # types, lint, rules (vitest)
+NEXT_DIST_DIR=.next-build npm run build                                  # a production build beside the running app
+.venv/bin/python -m unittest discover -s scripts/batch/tests -t .        # the model batch
+.venv/bin/python -m unittest retrain.tests.test_pipeline retrain.tests.test_mixture retrain.tests.test_cycle   # the retraining loop
+.venv/bin/python -m unittest scripts.tests.test_match_quality scripts.tests.test_match_sensitivity scripts.tests.test_read_fhir   # match checks, sensitivity, FHIR read-back
+npm run e2e                                                              # browser, desktop and phone (needs the app on :3130)
+npm run evaluate                                                         # the evaluations in docs/EVALUATION.md (needs the scans)
+```
 
 ## What is real and what is not
 
@@ -33,10 +63,10 @@ Every brain metastasis gets an identity that follows the patient. LesionLedger f
 | Scans, expert outlines, scanner and treatment data: UCSD-BMETS-Longitudinal (public, CC BY 4.0) | The draft impressions: the dataset has no reports, so they were written for the demonstration |
 | Every measurement, flag and sentence: computed by rules from the outlines | Any claim of accuracy: there is none here |
 | Two published models really run on the 20 scans of the five demo patients (AWS SageMaker, run as published) | A model trained from readers' corrections: none exists. No radiologist has used the trainer |
-| Claude linking, run live. One read sent to the SIIM hackathon server and read back (1 Dec 2026): 219 MR images, the outline (SEG) and the measurement report (SR) by DICOMweb, the findings by FHIR; read back, the report still carried L17's tracking UID and one FHIR Observation was found by it | A connection to a real PACS or reporting system: none. The hackathon server deletes everything every night |
+| Claude linking, run live. One read sent to the SIIM hackathon server and read back (1 Dec 2026): 219 MR images, the outline (SEG) and the measurement report (SR) by DICOMweb, the findings by FHIR; read back, the report still carried L17's tracking UID and the finding was found by it as a FHIR Observation (two of them: the scan was sent twice that evening) | A connection to a real PACS or reporting system: none. The hackathon server deletes everything every night |
 | Curation, test set, gate, registry, trigger and monthly review: tested code that runs today. The training job first ran end to end as a labelled smoke test (30 Nov 2026) | A model for use from that training job: there is none. The smoke test trained for 8 minutes on expert outlines. It has a card on `/models` marked "Smoke test, not for use" and is never shown as a second reader |
 | Five research models in six rows (AURORA in two modes) run on 20 rule-chosen patients (74 scans) on AWS, including the BraTS-METS 2023 and 2025 winners and QTIM (`docs/BATCH.md`) | The BraTS 2025 winner as an independent reader: it was very likely trained on these patients, and is labelled so |
-| The whole loop, run once (1 Dec 2026) with the collection's expert outlines standing in for one radiologist's corrections: a curated model trained on AWS in four cross-fitted parts, scored, gated, and registered as that reader's candidate (`retrain/README.md`) | A radiologist's corrections: none yet. The stand-in carries no reading time. Its curated model outlined more small new foci than where it started (55 against 45 of 160) but made more extra marks, so the gate held it back |
+| The whole loop, run once (1 Dec 2026) with the collection's expert outlines standing in for one radiologist's corrections: a curated model trained on AWS in four cross-fitted parts, scored, gated, and registered as that reader's candidate (`retrain/README.md`) | A radiologist's corrections: none yet. The stand-in carries no reading time. Its curated model outlined more small new foci than where it started (55 against 45 of 160) but made more extra marks, so as trained the gate held it back. Vetted, with the marks it makes alone held back as questions for the reader, it passes the gate against the model it started from; it is still below the best published model |
 
 Lesions are not detected by this software. The ledger is built from the expert outlines supplied with the data.
 
@@ -53,43 +83,48 @@ Expert-outlined lesions each model outlined too, on the 20 demo scans (`docs/mod
 
 The models differ on 18 of the 58 lesions. This is agreement with one neuroradiologist's outlines on five hand-picked patients, not accuracy. Those outlines began as a neural network's first pass, so a network of the same family may agree with them more than an unrelated one. Details and method: `docs/DATA_CHECK.md`.
 
-## Pages
+## What was evaluated
 
-`/` the product site · `/cases` the worklist · `/case/<id>` the reading screen (`?view=report` opens its Report view) · `/case/<id>/response` the patient's course · `/case/<id>/standards` the standard files and their read-back check · `/trainer/<id>?scan=NN` the trainer · `/registry` every patient's lesions · `/study` the reader study · `/models` model versions, the monthly review and the gate · `/agreement` two readers on the same scans · `/reader` a reader's own summary and their own curated model · `/tissue/<id>` a resected lesion with its slide.
+`docs/EVALUATION.md` holds the functional evaluations, each regenerated by a script:
 
-## Run
+- **Three cases** in the app: a lesion that comes back (BMETS0232), a change of scanner with the models disagreeing (BMETS0105), and a draft that leaves out a lesion that grew (BMETS0224). Every stated fact is asserted against the data (`evaluation/cases.eval.ts`).
+- **Report reconciliation** on reports with known content (`npm run evaluate` → `docs/reconciliation_eval.json`): what the sign-off check raised, what it missed and where it raised a false alert, with the failures explained.
+- **Matching sensitivity** at 1 to 5 mm over all 300 patients (`scripts/match_sensitivity.py` → `docs/match_sensitivity.json`).
+- **The learning workflow and the release gate**: which models were really trained, what was only collected, what was a stand-in or synthetic, and the gate's answers re-run from stored outputs.
+- **Acquisition differences** shown from the collection's own tables, and how a reader records a limited comparison.
+- **The SIIM round trip**, DICOMweb and FHIR.
 
-```bash
-npm install
-npm run dev -- --port 3130
-```
+These are checks that the software does what it says. None is a clinical validation.
 
-Open http://localhost:3130. The app needs `webdata/`, built by `scripts/build_cases.py` from the downloaded files (the data is not in this repository; what was downloaded and how is in `docs/DATA_CHECK.md`).
+## Limits
 
-Keys are optional and stay out of the code: `bash scripts/set_keys.sh` asks for them with the input hidden and writes `.env.local`. `node scripts/check_keys.mjs` says whether each is accepted. A hosted copy must run without the hackathon key and without `LESIONLEDGER_SAVE_CORRECTIONS`, because the app has no sign-in. For the same reason the routes that spend, save or read a private account (Claude, the hackathon server, saved corrections, AWS) answer only on localhost or a host listed in `LESIONLEDGER_ALLOWED_HOSTS`, and request bodies are size-capped. The sign-off service stays open to any caller: it holds no key and stores nothing. Pages still open from another device on the network. This stops other web pages; it does not stop a program on the same network that forges headers, so on shared Wi-Fi keep the keys off or the port unreachable. A hosted copy needs `LESIONLEDGER_BASE_URL` and `LESIONLEDGER_ALLOWED_HOSTS`, which `scripts/aws/deploy_site.sh` sets.
+The site says in one line that it is a research prototype and not a medical device. The full list is here:
 
-The Python side (pipelines, model batch, retraining loop) needs Python 3.12:
+- **It does not find lesions.** The ledger is built from the collection's expert annotations. The two research models shown as second readers differ on 18 of 58 lesions on the five demo patients: agreement with one expert on hand-picked cases, not accuracy.
+- **The draft reports are written for demonstration.** The collection has no reports.
+- **It is not a medical device.** Nothing here is for diagnosis or treatment.
+- **The response summary is imaging only.** RANO-BM also needs steroid dose, clinical status and a confirming scan.
+- **No hospital system has loaded its files.** Two toolkits read them back, and one scan made a verified round trip through the SIIM hackathon server's archive and FHIR server.
+- **A small focus is not settled here.** The app shows T1 before and after contrast and FLAIR, not diffusion or susceptibility images.
+- **It does not know which lesions were treated.** Regrowth after radiation can be recurrence or treatment effect; the app does not choose.
+- **Claude translates words.** It never measures, counts, reads images or writes report text.
+- **Lesion matching is a rule,** overlap within a few millimetres, not checked against a radiologist.
+- **No radiologist has corrected a case yet.** The loop that trains a reader's own model has run once, on expert outlines standing in.
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-```
+## More
 
-Checks. All but the last run on every push (`.github/workflows/ci.yml`). The browser tests need the scans, so they run where the data is.
-
-```bash
-npm run typecheck && npm run lint && npm test                            # types, lint, rules (vitest)
-NEXT_DIST_DIR=.next-build npm run build                                  # a production build beside the running app
-.venv/bin/python -m unittest discover -s scripts/batch/tests -t .        # the model batch
-.venv/bin/python -m unittest retrain.tests.test_pipeline retrain.tests.test_mixture retrain.tests.test_cycle   # the retraining loop
-npm run e2e                                                              # browser, desktop and phone (needs the app on :3130)
-```
+- [`docs/FEATURES.md`](docs/FEATURES.md): what each part does, screen by screen, and the list of pages.
+- [`docs/INTEROPERABILITY.md`](docs/INTEROPERABILITY.md): the DICOMweb and FHIR round trip, the tested workflow, and how to point the app at another archive.
+- [`docs/EVALUATION.md`](docs/EVALUATION.md), [`docs/DATA_CHECK.md`](docs/DATA_CHECK.md), [`docs/BATCH.md`](docs/BATCH.md): the evaluations, every check on the data, and the model batch.
+- [`retrain/README.md`](retrain/README.md): the retraining loop and its release gate.
+- [`SECURITY.md`](SECURITY.md), [`NOTICE.md`](NOTICE.md), [`CITATION.cff`](CITATION.cff).
 
 ## Map
 
 **The app**
 - `src/lib/domain/`: the rules, with no model and no network. `ledger.ts` (comparison), `draft.ts` (sign-off check and sentence templates), `lookback.ts`, `response.ts` (imaging part of RANO-BM), `link.ts` (vetting Claude's proposals), `exports.ts` (FHIR and the review record), `correction.ts` (what a reader changed in the trainer), `agreement.ts`, `reader-summary.ts`, `timing.ts`.
-- `src/components/`: `workstation`, `scan-view` (NiiVue), `lookback`, `second-reader`, `trainer`, `link-dialog`, `export-dialog`, `brain3d` (three.js).
-- `src/app/api/`: `link` (Claude; the ledger is rebuilt on the server, rate limited, same origin), `ask` (Claude writes a registry filter; `src/lib/domain/ask.ts` runs it and checks against the cohort scripts' figures), `siim` (sending; create-only, five record types), `corrections` (keeps a corrected outline on this computer; off by default), `status`.
+- `src/components/`: `workstation`, `scan-view` (NiiVue), `lookback`, `second-reader`, `trainer`, `link-dialog`, `export-dialog`, `brain3d` (three.js). `app-nav` is the one navigation bar of every page outside the reading screen. Component styles (`.btn`, `.seg`, `.glass`) live in the CSS components layer (`src/app/globals.css`), so a utility class on the same element always applies; a toggle that is on (`aria-pressed`) looks on.
+- `src/app/api/`: `link` (Claude; the ledger is rebuilt on the server, rate limited, same origin), `ask` (Claude writes a registry filter; `src/lib/domain/ask.ts` runs it and checks against the cohort scripts' figures), `siim` (sending; create-only, five record types), `pacs` (the archive panel: query, retrieve, store, verify over DICOMweb), `slice` (one axial slice as a picture, for the report and for the pane while a scan loads), `aws` (reads job and bucket state for the Models page), `provenance`, `corrections` (keeps a corrected outline on this computer; off by default), `status`. `src/lib/client/scans.ts` fetches each display file once for the whole page.
 
 **The data pipeline** (`scripts/`)
 - `build_cases.py`: tracks lesions across scans, measures them, writes display volumes, label maps and 3D meshes.
@@ -107,10 +142,18 @@ npm run e2e                                                              # brows
 
 **The retraining loop** (`retrain/`, with its own README)
 - `pull.py` (readers' corrections down from S3), `curate.py`, `testset.py`, `gate.py`, `trigger.py`, `registry.py`, `review.py`, `collect.py`, `train/finetune.py`.
-- Every reader's own model: `cycle.py` (one pass on a cadence: label sets, the queue for the four training machines, collect, score, gate, register), `readers.py` (a workspace per reader), `folds.py`, `crossfit/`, `launch_crossfit.sh`, `collect_crossfit.py`, `mixture.py` (the mixture of experts and its router). The app reads it in `src/lib/server/reader-models.ts`, `src/lib/domain/reader-model.ts`, `src/components/curated-model.tsx`.
+- Every reader's own model: `cycle.py` (one pass on a cadence: label sets, the queue for the four training machines, collect, score, gate, register), `readers.py` (a workspace per reader), `folds.py`, `crossfit/`, `launch_crossfit.sh`, `collect_crossfit.py`, `mixture.py` (the mixture of experts and its router), `vetting.py` (which of a reader's model's marks stand, and the second-look list). The app reads it in `src/lib/server/reader-models.ts`, `src/lib/domain/reader-model.ts`, `src/components/curated-model.tsx`.
 
 **Documents** (`docs/`)
-- `DATA_CHECK.md` (what was downloaded, every check, and every model run or where it is recorded), `RESEARCH.md` (sourced evidence), `PITCH.md` (project page draft and stage script), `architecture.png` and `architecture-detail.png` (drawn by `scripts/architecture_overview.py` and `scripts/architecture.py`).
+- `ARCHITECTURE.md` with `architecture.svg` and `architecture.png`: the system diagram, every box listed with the code that backs it.
+- `FEATURES.md`, `INTEROPERABILITY.md`, `EVALUATION.md`, `DATA_CHECK.md` (what was downloaded, every check, and every model run or where it is recorded), `BATCH.md`, `DEMO_CASES.md`, `RESEARCH.md` (sourced evidence), `PITCH.md` (the project page and stage script), `READER_SESSION.md` (how a reading session with a radiologist would be run).
+- Records the pages and documents read: `docs/*.json` (cohort counts, registry, model scores, the evaluations, the archive and FHIR read-backs) and `docs/examples/`.
+- `deck/`: the stage deck (`LesionLedger_RSNA2026.pptx`), its build script and its list of sources.
+- The product site's images (`public/site/`) are retaken from the running app by `node scripts/screens_site.mjs` and `node scripts/hero_poster.mjs`.
+
+**Tests and evaluations**
+- `tests/unit/` and `tests/integration/` (vitest; no data needed), `tests/e2e/` (Playwright, desktop and phone; needs the scans), `scripts/tests/`, `scripts/batch/tests/` and `retrain/tests/` (Python).
+- `evaluation/`: the evaluations behind `docs/EVALUATION.md` (`npm run evaluate`).
 
 ## Licence
 

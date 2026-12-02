@@ -22,10 +22,10 @@ Source: https://www.cancerimagingarchive.net/collection/ucsd-bmets-longitudinal/
 - Average size is about 153 MB per timepoint (163 GB / 1,065), so roughly 0.6 GB for a four-timepoint patient.
 - No radiology reports: any draft impression in a demo is written by the team and must be labelled illustrative.
 
-## Five patients downloaded (26 Nov 2026, with the team lead's OK)
+## Five patients downloaded (26 Nov 2026)
 Masks, contrast T1 and FLAIR for every timepoint of BMETS0232 (melanoma), BMETS0224 (lung), BMETS0245 (lung), BMETS0105 (breast), BMETS0099 (breast): 60 files, 161 MB, in `data/raw/cases/` (fetched with IBM's `ascli` from the public Faspex link; tools in `.tools/`, transfer SDK in `~/.aspera/sdk`).
 
-T1 before contrast (`t1n`) for the same five patients was added on 28 Nov 2026 with the team lead's OK: 20 files, 75 MB, same folder. `build_cases.py` writes it as `<scan>_t1n.nii.gz` when the file is present, and stops if its grid differs from the contrast T1.
+T1 before contrast (`t1n`) for the same five patients was added on 28 Nov 2026: 20 files, 75 MB, same folder. `build_cases.py` writes it as `<scan>_t1n.nii.gz` when the file is present, and stops if its grid differs from the contrast T1.
 
 `scripts/ledger.py` splits each mask into lesions (labels 1+3, 26-connected), matches consecutive timepoints (overlap after 3 mm dilation; within 10 mm = uncertain), writes `results/ledger.json`. `scripts/preview.py` renders prior/current contrast-T1 pairs (`results/previews/`, zoomed crops `*_zoom.png`) and checks whether a "new" lesion was present on an earlier scan. All timepoints of each patient share one grid, as documented.
 
@@ -46,7 +46,7 @@ From the sheet: subtypes Adenocarcinoma/LUAD 79, SCLC 12, other NSCLC 20; 48 res
 
 Eight patients had two resections; **most second resections are at a different site** (e.g. right frontal → right cerebellum), so they are not the same lesion over time. Closest same-site pair: YG_PFJCP49KY2YS (left superior frontal gyrus 3.0 cm, 1.5 T thin T1CE, age 55 → left frontal 3.9 cm, 3 T thin T1CE, age 57). Each MRI is pre-operative and not registered to the other.
 
-### Five Yale resections downloaded (26 Nov 2026, with the team lead's OK)
+### Five Yale resections downloaded (26 Nov 2026)
 `data/raw/yale/mri/` (T1CE, FLAIR, core and whole-tumour masks) and `data/raw/yale/wsi/` (H&E SVS), 1.3 GB in all, fetched with `ascli` from the TCIA public Faspex links.
 
 | Accession | Patient | Lesion (sheet) | Core mask | Slide (level 0) |
@@ -70,7 +70,7 @@ How to read it:
 - The link rule has not been validated against a reader; a cohort figure should be reported with its sensitivity to the link distance.
 
 ### Whole collection (26 Nov 2026): all 300 patients, expert annotation files only
-Downloaded with the team lead's OK: the annotation file of every timepoint (1,065 files, 124 MB, `data/raw/seg/`, no images). `scripts/cohort_pattern.py` → `docs/cohort_pattern.json` (24 minutes on this Mac). 251 of 300 patients have three or more timepoints (214 have four, 37 three, 49 two). No patient was skipped.
+Downloaded: the annotation file of every timepoint (1,065 files, 124 MB, `data/raw/seg/`, no images). `scripts/cohort_pattern.py` → `docs/cohort_pattern.json` (24 minutes on this Mac). 251 of 300 patients have three or more timepoints (214 have four, 37 three, 49 two). No patient was skipped.
 
 **Pattern A (why look further back).** A lesion annotated on the current scan (third or later), no linked annotation on the scan just before, a linked annotation on an older scan:
 
@@ -127,7 +127,7 @@ FHIR: the Export dialog builds an R4 transaction bundle (Patient, ImagingStudy, 
 
 Checks: counting pattern A from the registry gives 153 of 1,211 comparisons in 36 of 124 patients, the same as `cohort_pattern.py`; for the five built patients every lesion and diameter is identical to `case.json`.
 
-Read the count with care. A lesion is one connected region of the annotation. 3,485 of the 5,911 never reach 5 mm (1,686 never reach 3 mm), and 27 patients with more than 50 lesions hold 3,523 of them; the median patient has 5. The page prints these figures. The "call at the last scan" on the registry page is the imaging part of RANO-BM only (76 progression, 49 stable, 77 partial response, 11 no lesion annotated, 87 with no measurable target at the first scan).
+Read the count with care. A lesion is one connected region of the annotation. 3,485 of the 5,911 never reach 5 mm (1,686 never reach 3 mm), and 27 patients with more than 50 lesions hold 3,523 of them; the median patient has 5. The registry page prints the first of these figures; the others are computed by `src/lib/server/registry.ts`. The "call at the last scan" on the registry page is the imaging part of RANO-BM only (76 progression, 49 stable, 77 partial response, 11 no lesion annotated, 87 with no measurable target at the first scan).
 
 ## A research model as a second reader (30 Nov 2026)
 
@@ -173,14 +173,60 @@ Read this with care. The expert outlines began as an nnU-Net's first pass, corre
 
 The retraining loop was run end to end once, on stand-in labels, to prove the code executes. Details are in `retrain/README.md`. In short: a 2-epoch fine-tune of the BraTS 2024 nnU-Net on the expert outlines of 16 scans (four patients), scored on the four scans of a held-out patient, with the gate answering "not enough test data". It is entered in the registry as a smoke test, is never shown as a second reader (its card on `/models` says "Smoke test, not for use"), and is not a model for use. No radiologist's correction has been trained on, because none exists.
 
-## One read sent to the SIIM hackathon server and read back (1 Dec 2026, with the team lead's OK)
+## One read sent to the SIIM hackathon server and read back (1 Dec 2026)
 
 From the app's own Export screen, after a read of BMETS0105 scan 2 against scan 1 (L17: outline accepted, comparison limited; the sentence added to the draft). Reader label left empty.
 
 - **DICOMweb (STOW-RS):** 221 files of scan 2: 219 MR images, the segmentation (SEG) and the measurement report (SR, TID 1500). De-identified by TCIA; patient name and ID are the collection's own "BMETS0105"; no dates. The server answered "accepted".
 - **FHIR R4 transaction:** Patient (TCIA identifier), ImagingStudy, the accepted finding as an Observation with L17's DICOM tracking UID, the preliminary DiagnosticReport with the illustrative impression, and Provenance. Accepted.
 - **Read back** (`readBack` in `src/lib/server/siim.ts`, four reads at most, nothing written): the study's series on the server were SEG 1, MR 219, SR 1; the SR the server returned still carried L17's tracking UID; one FHIR Observation was found by searching that tracking UID.
+- **Repeated once on 1 Dec 2026, 21:50 CT,** after the server client was rewritten (at most four requests in flight, Retry-After honoured, per-file store answers read): the same scan from the same Export screen. 221 of 221 files stored, none failed; the FHIR transaction accepted; read back, the series were SEG 1, MR 219, SR 1, the SR carried the lesion's tracking UID, and one FHIR Observation was found by it. The first upload was no longer on the server by then.
+- A study the server does not hold is answered with an empty list, not "not found"; the read-back says so ("The server does not hold this study").
 - The server deletes all uploads every night, so this is a record of the round trip, not something to look up later. The hackathon key expires 2 Dec 2026, 18:00 CT.
+
+## The FHIR findings read back by two toolkits (1 Dec 2026)
+
+`scripts/read_fhir.py docs/examples/BMETS0105_scan2_findings.fhir.json --server --out docs/fhir_readback.json`. The bundle is the one the Export screen offers after the later of the two reads that were sent (the 22:57 read: L17 outline accepted, new, sentence in the draft; the 21:50 read above called it comparison limited); it is kept in `docs/examples/` as an example. Every request to the server was a read.
+
+- **From the bundle alone** (Python standard library, no code shared with the TypeScript that wrote it): Patient, ImagingStudy, Observation, Provenance and DiagnosticReport, 1 of each; every reference resolves inside the bundle; every element FHIR R4 requires of those types is present; 1 of 1 finding rebuilt with its patient, study, lesion label, tracking identifier and sizes.
+- **Against the DICOM record of the same scan** (`standards.json`, itself read back from the DICOM files by two toolkits): 1 of 1 finding has the same tracking identifier, long axis and volume, on a study the DICOM record holds.
+- **From the hackathon's FHIR server** (HAPI FHIR Server 8.12.0, FHIR 4.0.1, as its capability statement says): the Observation was found by its DICOM tracking identifier (last updated 1 Dec 2026, 21:51 CT, the send above), and its label, tracking identifier, status, long axis, volume, body site, patient and study were equal to the bundle's, value by value; a Provenance naming it is on the server. 1 of 1.
+- One accepted finding on one scan: this shows the path works, not a rate. The server deletes uploads every night, so the server check can be repeated only on the day of a send. Tests: `scripts/tests/test_read_fhir.py`.
+
+## Lesion matches a reader is asked to check (1 Dec 2026)
+
+`scripts/match_quality.py` reads the built cases and writes `webdata/ucsd/<patient>/matches.json`: for every pair of scans, the matches that are not plain one-to-one overlap. Nothing is decided by the script. The ledger shows each as a question; the reader answers "one lesion", "separate lesions" or "unsure"; the answer goes into the review record (`match_checks`) and does not renumber the ledger.
+
+| Patient | Split | Merge | Joined without a shared voxel | Close to another lesion's earlier outline |
+|---|---|---|---|---|
+| BMETS0105 (23 lesions, 6 pairs of scans) | 4 | 1 | 3 | 0 |
+| BMETS0099, BMETS0224, BMETS0232, BMETS0245 | 0 | 0 | 0 | 0 |
+
+- On BMETS0105, scan 1 to scan 2: L3 is outlined as one lesion on scan 1 and as two separate parts on scan 2; L2's outlines on the two scans share no voxel and are 6.6 mm apart (the rule joined them through scan 3, where they are 1.5 mm apart).
+- These are counts on five hand-picked patients, not a rate. The script has not been run over the 300-patient registry.
+- Tests: `scripts/tests/test_match_quality.py`, `tests/unit/matches.test.ts`, and one browser test.
+
+## What the reader study measures (1 Dec 2026)
+
+`/study` adds up the review records by arm (`src/lib/domain/study.ts`): reads, flagged lesions, median active seconds per lesion, how often the reader accepted the outline as drawn, and the reader's classification against the reference. The reference is the collection's expert annotation history: first outlined on this scan (new), outlined on an earlier scan and not on the prior one (recurrent at a known site), or larger. "Comparison limited", "uncertain" and no call are left open and never counted as wrong. That is accuracy against the expert reference, not against pathology or outcome. No reader has taken the study.
+
+## The archive round trip over DICOMweb (1 Dec 2026)
+
+From the PACS panel on BMETS0105 scan 2, against the SIIM hackathon server (22:57 CT), after the read (L17: outline accepted, new, sentence in the draft). The server's own answers:
+
+| Time | Service | Status | Request | Result |
+|---|---|---|---|---|
+| 22:57:30 | QIDO-RS | 200 | `GET /studies?limit=1` | the archive answered |
+| 22:57:30 | QIDO-RS | 200 | `GET /studies?PatientID=BMETS0105…`, then the study's series | 1 study: MR 219, SEG 1, SR 1 |
+| 22:57:46 | WADO-RS | 200 | `GET /studies/{study}/series/{MR series}` | 219 files, 9,933,431 bytes; 219 of 219 byte-identical to the source files |
+| 22:57:48 | STOW-RS | 200 | `POST /studies` (SEG and SR) | stored 2, refused 0 |
+| 22:57:48 | FHIR | 200 | `POST /fhir-r4` (transaction) | accepted |
+| 22:57:49 | QIDO-RS, WADO-RS | 200 | instances of the MR series; metadata and files of the SEG and the SR | all four checks held |
+
+- The four checks: identifiers; 219 of 219 source images named by the SEG are on the archive; the SEG came back as 163,480 bytes, byte-identical, 5 segments in 34 frames; 5 of 5 lesions in the SR carry the ledger's tracking identifier, long axis, segment and source series, and the SR names the SEG as its evidence. Two FHIR Observations for L17 were found by its tracking identifier (this send and the one at 21:50).
+- The examination was on the archive because the send at 21:50 put it there; the images are converted from the public NIfTI files. This is one scan of one patient: it shows the path works.
+- `docs/pacs_roundtrip.json` is a read-only run of `scripts/pacs_roundtrip.mjs` a few minutes later (connection, query, retrieve, verify). The archive deletes uploads every night.
+- A local Orthanc was not run: Docker was not running on this computer and no image was pulled. That path is covered by `tests/integration/pacs.test.ts` against an archive inside the test.
 
 ## Later downloads and runs, recorded elsewhere (1 Dec 2026)
 

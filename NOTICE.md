@@ -31,6 +31,6 @@ The npm packages (`package.json`, `package-lock.json`) and Python packages (`req
 
 - The Claude API (Anthropic) proposes sentence-to-lesion links and registry filters, when a key is set on the computer running the app.
 - AWS runs the model and training jobs, in the account of whoever runs the scripts.
-- The SIIM hackathon server received one test read.
+- The SIIM hackathon server received test reads of one scan of one public patient (1 Dec 2026); it deletes uploads every night.
 
 None of these services is required to read or build the code.

@@ -9,7 +9,7 @@ date-released: 2026-12-01
 abstract: >-
   A reading tool for follow-up brain MRI. Each metastasis keeps one identity across a patient's
   scans; before sign-off the draft impression is checked against every lesion that changed; the
-  reader commits first and published models are revealed after. A loop that trains a curated
+  radiologist decides at every step, with research models as second readers. A loop that trains a curated
   model from each radiologist's corrections, gated against the published models, is built and
   has run once with the collection's expert outlines standing in for a radiologist. Research
   prototype on public, de-identified data.
